@@ -1,6 +1,6 @@
 {
   "name": "@gfargo/tfx",
-  "version": "0.0.0",
+  "version": "0.1.0",
   "description": "One effects hub for your terminal music apps: a shared reverb and echo that tBand, tBass, tDrums, tPiano, tSynth and tSampler send to, a master chain over the whole jam, and looks to switch between. Built with React and Ink.",
   "license": "MIT",
   "repository": "github:gfargo/tFx",

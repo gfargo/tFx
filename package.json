@@ -1,20 +1,75 @@
 {
   "name": "@gfargo/tfx",
   "version": "0.0.0",
-  "private": true,
-  "description": "One effects app for the t-apps: a shared reverb and echo, a master chain and looks for a whole jam",
+  "description": "One effects hub for your terminal music apps: a shared reverb and echo that tBand, tBass, tDrums, tPiano, tSynth and tSampler send to, a master chain over the whole jam, and looks to switch between. Built with React and Ink.",
   "license": "MIT",
-  "repository": "gfargo/tFX",
-  "author": "gfargo",
+  "repository": "github:gfargo/tFx",
+  "homepage": "https://github.com/gfargo/tFx#readme",
+  "bugs": "https://github.com/gfargo/tFx/issues",
+  "author": "gfargo <ghfargo@gmail.com>",
   "type": "module",
+  "bin": {
+    "tfx": "./dist/bin.js"
+  },
   "engines": {
     "node": ">=22"
   },
+  "publishConfig": {
+    "access": "public"
+  },
   "scripts": {
+    "prestart": "yarn build",
+    "start": "node dist/bin.js",
+    "build": "tsc",
+    "dev": "tsc --watch",
+    "prepack": "yarn build",
+    "lint": "prettier --check . && xo",
+    "lint:fix": "prettier --write . && xo --fix",
+    "pretest": "yarn build",
+    "test": "ava",
+    "screenshots": "node scripts/screenshots.mjs",
     "spike": "node spike/run.mjs",
     "spike:quick": "node spike/run.mjs --quick"
   },
+  "files": [
+    "dist",
+    "!dist/test",
+    "changelog.md"
+  ],
+  "keywords": [
+    "effects",
+    "reverb",
+    "delay",
+    "mixer",
+    "audio",
+    "music",
+    "jam",
+    "terminal",
+    "cli",
+    "tui",
+    "ink",
+    "react"
+  ],
   "dependencies": {
-    "@gfargo/tsoundkit": "^0.18.1"
+    "@gfargo/tsoundkit": "^0.20.0",
+    "ink": "^8.0.0",
+    "meow": "^14.1.0",
+    "react": "^19.3.0"
+  },
+  "devDependencies": {
+    "@types/node": "^22",
+    "@types/react": "^19.3.0",
+    "ava": "^8.6.0",
+    "eslint-config-xo-react": "^0.34.0",
+    "ink-testing-library": "^4.0.0",
+    "prettier": "^3.10.0",
+    "typescript": "^6.0.3",
+    "xo": "^5.0.1"
+  },
+  "ava": {
+    "files": [
+      "dist/**/*.test.js"
+    ],
+    "timeout": "30s"
   }
 }

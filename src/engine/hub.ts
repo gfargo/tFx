@@ -1,0 +1,226 @@
+import fs from 'node:fs'
+import net from 'node:net'
+import process from 'node:process'
+import {
+  encodeMessage,
+  FrameReader,
+  parseHello,
+  type AudioBlock,
+  type Hello,
+} from '../link/protocol.js'
+
+/**
+The socket apps send to. It lets each app in, names its strip, hands its
+blocks on, and tells it when its strip changes.
+*/
+
+export type Connection = {
+  /**
+  The strip's name: the app's `--name`, else the app's own, with a number
+  after it when that is taken.
+  */
+  readonly strip: string
+  readonly hello: Hello
+  send(state: { look: string; delay: number }): void
+}
+
+export type HubEvents = {
+  onJoin(connection: Connection): void
+  onAudio(connection: Connection, block: AudioBlock): void
+  onLeave(connection: Connection, reason?: string): void
+  /**
+  An app that couldn't join, and why.
+  */
+  onRefused?(reason: string): void
+}
+
+export const MAX_APPS = 16
+
+/**
+A free name for a strip: the one asked for, or it with -2, -3 and so on.
+*/
+export const freeStripName = (
+  wanted: string,
+  taken: ReadonlySet<string>
+): string => {
+  if (!taken.has(wanted)) {
+    return wanted
+  }
+
+  for (let number = 2; ; number++) {
+    const name = `${wanted}-${number}`
+    if (!taken.has(name)) {
+      return name
+    }
+  }
+}
+
+/**
+Whether another tFx is answering at the address. A socket left behind by
+one that crashed doesn't answer.
+*/
+const answers = async (address: string): Promise<boolean> =>
+  new Promise((resolve) => {
+    const socket = net.createConnection(address)
+    const done = (value: boolean) => {
+      socket.destroy()
+      resolve(value)
+    }
+
+    socket.once('connect', () => {
+      done(true)
+    })
+    socket.once('error', () => {
+      done(false)
+    })
+    setTimeout(() => {
+      done(false)
+    }, 500)
+  })
+
+export class AlreadyRunningError extends Error {
+  constructor() {
+    super('tFx is already running in another terminal')
+  }
+}
+
+export class Hub {
+  private server: net.Server | undefined
+  private readonly connections = new Map<net.Socket, Connection>()
+
+  constructor(
+    readonly address: string,
+    private readonly events: HubEvents
+  ) {}
+
+  get strips(): string[] {
+    return Array.from(this.connections.values(), (each) => each.strip)
+  }
+
+  /**
+  Start listening. Rejects with `AlreadyRunningError` when another tFx is
+  there.
+  */
+  async listen(): Promise<void> {
+    if (process.platform !== 'win32' && fs.existsSync(this.address)) {
+      const stats = fs.lstatSync(this.address)
+      const uid = process.getuid?.()
+      if (!stats.isSocket() || (uid !== undefined && stats.uid !== uid)) {
+        throw new Error(
+          `${this.address} is in the way and isn't tFx's: move it and start tFx again`
+        )
+      }
+
+      if (await answers(this.address)) {
+        throw new AlreadyRunningError()
+      }
+
+      fs.rmSync(this.address, { force: true })
+    }
+
+    const server = net.createServer((socket) => {
+      this.accept(socket)
+    })
+    this.server = server
+    await new Promise<void>((resolve, reject) => {
+      server.once('error', (error: NodeJS.ErrnoException) => {
+        reject(error.code === 'EADDRINUSE' ? new AlreadyRunningError() : error)
+      })
+      server.listen(this.address, () => {
+        resolve()
+      })
+    })
+    if (process.platform !== 'win32') {
+      fs.chmodSync(this.address, 0o600)
+    }
+  }
+
+  /**
+  Tell every app where it stands.
+  */
+  broadcast(state: (strip: string) => { look: string; delay: number }): void {
+    for (const connection of this.connections.values()) {
+      connection.send(state(connection.strip))
+    }
+  }
+
+  close(): void {
+    for (const socket of this.connections.keys()) {
+      socket.end(encodeMessage({ type: 'bye', reason: 'tFx quit' }))
+      socket.destroy()
+    }
+
+    this.connections.clear()
+    this.server?.close()
+    if (process.platform !== 'win32') {
+      fs.rmSync(this.address, { force: true })
+    }
+  }
+
+  private accept(socket: net.Socket): void {
+    socket.setNoDelay(true)
+    let connection: Connection | undefined
+    const refuse = (reason: string) => {
+      this.events.onRefused?.(reason)
+      socket.end(encodeMessage({ type: 'bye', reason }))
+      socket.destroy()
+    }
+
+    const reader = new FrameReader({
+      onMessage: (message) => {
+        if (connection) {
+          return
+        }
+
+        const hello = parseHello(message)
+        if (typeof hello === 'string') {
+          refuse(`An app ${hello}`)
+          return
+        }
+
+        if (this.connections.size >= MAX_APPS) {
+          refuse(`tFx takes ${MAX_APPS} apps at most`)
+          return
+        }
+
+        const strip = freeStripName(
+          hello.name ?? hello.app,
+          new Set(this.strips)
+        )
+        const joined: Connection = {
+          strip,
+          hello,
+          send({ look, delay }) {
+            if (!socket.destroyed) {
+              socket.write(encodeMessage({ type: 'state', strip, look, delay }))
+            }
+          },
+        }
+        connection = joined
+        this.connections.set(socket, joined)
+        this.events.onJoin(joined)
+      },
+      onAudio: (block) => {
+        if (connection) {
+          this.events.onAudio(connection, block)
+        } else {
+          refuse('An app sent sound before saying hello')
+        }
+      },
+      onError(reason) {
+        refuse(`${connection?.strip ?? 'An app'} ${reason}`)
+      },
+    })
+    socket.on('data', (chunk: Uint8Array) => {
+      reader.push(chunk)
+    })
+    socket.on('error', () => {
+      // Closed below.
+    })
+    socket.on('close', () => {
+      if (connection && this.connections.delete(socket)) {
+        this.events.onLeave(connection)
+      }
+    })
+  }
+}

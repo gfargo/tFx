@@ -74,6 +74,37 @@ const EMPTY: Snapshot = {
 }
 
 const NOTICE_SECONDS = 8
+const LATE_SHOWS_MS = 4000
+
+type LateTimes = Map<string, { count: number; at: number }>
+
+/**
+The apps with blocks that came too late to line up in the last few
+seconds. Shown for a while after each one, so one hiccup doesn't stay on
+the screen. `seen` keeps each app's count and when it last went up.
+*/
+export const lateNow = (
+  seen: LateTimes,
+  snapshot: Snapshot,
+  now = Date.now()
+): Set<string> => {
+  const late = new Set<string>()
+  for (const strip of snapshot.strips) {
+    const before = seen.get(strip.name)
+    if (before === undefined || strip.late > before.count) {
+      seen.set(strip.name, {
+        count: strip.late,
+        at: before === undefined && strip.late === 0 ? 0 : now,
+      })
+    }
+
+    if (now - (seen.get(strip.name)?.at ?? 0) < LATE_SHOWS_MS) {
+      late.add(strip.name)
+    }
+  }
+
+  return late
+}
 
 export default function App({
   initial,
@@ -103,6 +134,10 @@ export default function App({
   // Tempo that came from another app over the sync link: applied here
   // without being sent back out.
   const fromLinkRef = useRef(false)
+  const lateRef = useRef<LateTimes>(new Map())
+  const [recentlyLate, setRecentlyLate] = useState<ReadonlySet<string>>(
+    () => new Set()
+  )
 
   useEffect(
     () =>
@@ -128,6 +163,7 @@ export default function App({
 
           case 'snapshot': {
             setSnapshot(event.snapshot)
+            setRecentlyLate(lateNow(lateRef.current, event.snapshot))
             break
           }
 
@@ -336,7 +372,6 @@ export default function App({
   const bar = Math.max(4, Math.min(16, Math.floor((width - 44) / 3)))
   const look = findLook(rack.state.look)
   const strips = new Map(snapshot.strips.map((each) => [each.name, each]))
-
   // Rows: header, blank, apps heading, apps (or the empty note), blank,
   // buses heading, 3 buses, blank, panel title, knobs, blank, looks,
   // description, footer.
@@ -375,7 +410,7 @@ export default function App({
               cursor={index === row}
               peak={strips.get(each.name)?.peak ?? 0}
               delayMs={strips.get(each.name)?.delayMs}
-              late={strips.get(each.name)?.late ?? 0}
+              late={recentlyLate.has(each.name)}
               bar={bar}
             />
           ))
@@ -515,7 +550,10 @@ type StripRowProps = {
   readonly cursor: boolean
   readonly peak: number
   readonly delayMs: number | undefined
-  readonly late: number
+  /**
+  Some of its blocks came too late to line up, just now.
+  */
+  readonly late: boolean
   readonly bar: number
 }
 
@@ -560,9 +598,7 @@ function StripRow({
               : `+${Math.round(delayMs)} ms`}
         </Text>
       )}
-      {!off && late > 0 ? (
-        <Text color={COLORS.hot}> {late} late</Text>
-      ) : undefined}
+      {!off && late ? <Text color={COLORS.hot}> late</Text> : undefined}
     </Text>
   )
 }
@@ -668,6 +704,7 @@ type LooksProps = {
 
 function Looks({ current, edited, width }: LooksProps) {
   const full = LOOKS.reduce((sum, look) => sum + look.name.length + 4, 0) + 9
+  const gap = full + LOOKS.length <= width ? '  ' : ' '
   const short = full > width
   return (
     <Text wrap="truncate-end">
@@ -677,7 +714,7 @@ function Looks({ current, edited, width }: LooksProps) {
         const name = short && !on ? look.name.slice(0, 3) : look.name
         return (
           <Text key={look.name}>
-            {' '}
+            {index === 0 ? ' ' : gap}
             <Text dimColor>{index + 1} </Text>
             <Text
               bold={on}

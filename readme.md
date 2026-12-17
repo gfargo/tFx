@@ -1,57 +1,216 @@
-# tFX
+# tFx 🎛️
 
-One effects app for the t-apps: a shared reverb and echo that every running app can send to, a master chain over the whole jam, and looks to switch between. The effects themselves live in [`@gfargo/tsoundkit/fx`](https://github.com/gfargo/tSoundKit), so any app can use them without tFX.
+[![npm](https://img.shields.io/npm/v/@gfargo/tfx)](https://www.npmjs.com/package/@gfargo/tfx)
+[![Node.js 22+](https://img.shields.io/badge/node-%3E%3D22-339933?logo=node.js&logoColor=white)](https://nodejs.org)
+[![Built with Ink](https://img.shields.io/badge/built%20with-Ink-7c3aed)](https://github.com/vadimdemedes/ink)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
-This repository holds phase 0 so far: a test of whether sending every app's sound through one hub process is fast enough to play through.
+One effects hub for your terminal music apps, built with TypeScript, React and [Ink](https://github.com/vadimdemedes/ink).
 
-## Phase 0: does going through the hub add too much delay?
+Run tFx next to tBand, tBass, tDrums, tPiano, tSynth or tSampler, and they share one reverb, one echo and one master chain. Each app sends as much of its sound as you like to each effect, and a look changes the whole room at once, from a small room to dub echoes to a stadium.
 
-In Through mode each app sends its sound to tFX instead of its own player, and tFX mixes and plays it. That can only feel right if it adds at most 25 ms for apps played by hand (tPiano, tSynth, tSampler). The spike in `spike/` measures it.
+![tFx playing a demo band through the Dub look: the echo's feedback turned up, then on to the Lo-fi and Wash looks](media/tfx-demo.gif)
 
-`spike/run.mjs` starts a hub and three apps as separate processes, sending 4, 1 and 1 stems as tBand, tBass and tDrums would, over a Unix socket with timestamped blocks. Each app renders real `PolySynth` chords and the hub runs two reverbs and tSoundKit's limiter. It runs each condition twice: once at a generous lead to measure how late blocks get, then again at the leads that measurement asks for, to count any block that still misses.
+- **Two shared effects**: Space, a reverb, and Echo, a delay that follows the tempo, each with its own return level
+- **A master chain** over everything tFx plays, with a limiter at the end so nothing clips
+- **Sends for every app**, set apart, so the drums can stay dry while the keys sit in the reverb
+- **Seven looks** to start from or switch between while the band plays, each setting all three buses and every send
+- **In time with your apps**: tFx plays the effects back on the same clock as the dry sound, and shows how far behind each app runs
+- **Its sound on a worker thread**, so redrawing the screen never makes it stutter
+- **A demo band** of drums, bass and keys, to hear the looks with nothing else running
+- **File rendering**: put a WAV through any look from the command line
+- **Plays in time with tBass, tDrums, tPiano and tBand** with `--sync`, so the echo lands on the beat
+- **The effects live in [tSoundKit](https://github.com/gfargo/tSoundKit)**, so any app can use them without tFx too
 
-### Results
+> **Coming soon:** the other apps learn to send to tFx in their next releases. Until then, `tfx --demo` plays a band through it and `tfx render` puts your own files through a look.
 
-Three runs of 20 seconds each condition, on a 4-core Intel Xeon at 2.1 GHz, Linux, Node 22. Ranges are the lowest and highest of the three runs.
+## Install
 
-| Condition                      | Direct lead | Through lead  | Added       |
-| ------------------------------ | ----------- | ------------- | ----------- |
-| Idle                           | 8 to 11 ms  | 17 to 20 ms   | 8 to 12 ms  |
-| Busy                           | 14 to 17 ms | 25 to 28 ms   | 11 ms       |
-| Busy, screen redraws           | 25 to 37 ms | 41 to 53 ms   | 16 to 19 ms |
-| Busy, long stalls              | 73 to 82 ms | 123 to 140 ms | 47 to 65 ms |
-| Busy, redraws, hub on a worker | 23 to 26 ms | 33 to 35 ms   | 9 to 11 ms  |
-| Busy, stalls, hub on a worker  | 71 to 76 ms | 80 to 90 ms   | 9 to 15 ms  |
-| Busy, redraws, all on workers  | 14 to 20 ms | 24 to 30 ms   | 10 to 11 ms |
-| Busy, stalls, all on workers   | 13 to 35 ms | 29 to 44 ms   | 9 to 16 ms  |
+tFx needs Node.js 22 or newer.
 
-- **Direct lead** is how far ahead an app has to render when it plays to its own player, as today.
-- **Through lead** is the same for the whole route: the app's share, the trip to the hub and the hub's own share.
-- **Added** is the difference, the extra delay Through mode costs.
-- "Busy" means real synth and reverb rendering. "Redraws" adds main-thread stalls of 3 to 10 ms every 100 ms or so, like an Ink redraw; "long stalls" adds 25 to 45 ms stalls about once a second.
-
-What it says:
-
-- The socket itself is nearly free: a block takes 0.1 ms to arrive, and under 1 ms for 99 in 100 when rendering is off the main thread.
-- When tFX renders its audio on a worker thread, Through adds 9 to 16 ms in every condition, inside the 25 ms limit.
-- When tFX renders on the same thread as its screen, its own redraws stack on top of the apps' and Through adds 16 to 65 ms. So tFX has to render on a worker.
-- The apps' own main-thread stalls cost direct mode just as much: with long stalls, an app playing straight to its player already needs 70 to 80 ms of lead, so today's 40 ms would underrun there too. Moving the apps' rendering to workers fixes both.
-- Five of the 24 check runs had a few late blocks, 1 to 24 out of about 10,900, where a stall in the check run went past the worst one the measuring run saw. A few milliseconds of spare lead covers that.
-
-### Run it yourself
-
-The numbers above are from Linux. macOS schedules threads and sockets differently, so it's worth running there before the hub is built:
-
-```sh
-npm install
-npm run spike            # about 6 minutes, prints the table
-npm run spike:quick      # 8 seconds a condition instead of 20
-node spike/run.mjs --json results-1.json
-node spike/summary.mjs results-*.json   # several runs side by side
+```bash
+npx @gfargo/tfx --demo
+# or
+npm install --global @gfargo/tfx
+tfx
 ```
 
-`--only redraws` runs only the conditions whose name contains that text.
+For the best sound, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). See [Sound](#sound).
+
+## The Rack
+
+tFx opens on the Rack. The top table has a row for each app sending to it: how loud it comes in, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. The row the cursor is on shows its knobs underneath.
+
+![The Rack with three apps sending, and the drums' sends open underneath](media/tfx-rack.svg)
+
+`↑` `↓` pick a row, `←` `→` pick one of its knobs, and `[` `]` turn it. For an app, the knobs are its two sends. For Space and Echo, they're the return level and the effect's main settings, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix.
+
+![The Echo bus picked in the Wash look: its return, time, feedback and wobble](media/tfx-echo.svg)
+
+The WET column says `in time` when the effects play right on the dry sound, or how many milliseconds behind they run when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, and marks it `late` for a few seconds when a block misses.
+
+| Keys                           | What they do                                       |
+| ------------------------------ | -------------------------------------------------- |
+| `↑` `↓`                        | Pick an app or a bus                               |
+| `←` `→`                        | Pick a knob                                        |
+| `[` `]`                        | Turn the knob down / up                            |
+| `{` `}` or `Shift+←` `Shift+→` | Turn it further                                    |
+| `Space`                        | Mute an app's sends / bypass a bus                 |
+| `,` `.`                        | Previous / next look                               |
+| `1`–`7`                        | Jump to a look                                     |
+| `R`                            | Put the look back as it was                        |
+| `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                     |
+| `Esc`                          | Silence the echoes and reverb tails, or close help |
+| `?` (or `/`)                   | Show or hide the help                              |
+| `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)         |
+| `Ctrl+C`                       | Quit (the sound you left on is saved)              |
+
+The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `-` `=` and `0` for the tempo, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`.
+
+With no apps sending, the Rack says so, and the buses are there to set up before the band arrives:
+
+![The Rack with no apps sending yet, on the Room look](media/tfx-empty.svg)
+
+Press `?` at any time for every key. tFx needs at least 56×18; anything smaller shows a note asking for more room while the effects keep playing.
+
+![The tFx help screen](media/tfx-help.svg)
+
+## Looks
+
+A look sets Space, Echo and Master and every app's sends in one go. Turning any knob marks it `(edited)` in the header, and `R` puts it back. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
+
+| Look    | What it sounds like                |
+| ------- | ---------------------------------- |
+| Dry     | No effects                         |
+| Room    | A small room around everything     |
+| Dub     | Dark echoes that bounce and drift  |
+| Lo-fi   | Crunchy, warm and a little worn    |
+| Wash    | Long shimmering tails              |
+| Radio   | Thin and boxy, like an old speaker |
+| Stadium | Big, bright and punchy             |
+
+`tfx looks` lists them with their sends:
+
+![The output of tfx looks](media/tfx-looks.svg)
+
+tFx starts on the look you left it on, with your changes. `--look wash` starts on another.
+
+## How it works
+
+tFx runs in Sends mode. Each app keeps playing its own dry sound through its own player, as it does today, and sends a copy to tFx over a local socket. tFx runs Space and Echo on those copies, adds Master and plays only the effects. Your notes never wait on tFx, so playing by hand feels exactly as it does without it.
+
+Every block an app sends carries the time it will be heard, on a clock all the apps share. tFx places the effects at that same moment in its own output, so the reverb lands with the note it belongs to. The mixing runs on a worker thread, away from the screen, and tFx waits a few milliseconds for each app so a late block still lands in place.
+
+Before building this, a test measured whether sending all the sound through one hub, not only the effects, could stay fast enough to play through. It can, with the hub on a worker thread. The results are in [docs/latency.md](docs/latency.md), and that mode is on the [roadmap](#roadmap).
+
+## The demo band
+
+```bash
+tfx --demo                 # tFx with a demo band playing through it
+tfx demo --tempo 96        # just the band, for a tFx already running in another terminal
+```
+
+The band is drums, bass and keys, each sending to tFx as its own app, so you can set their sends apart. With `--demo` it starts at tFx's tempo and stops when tFx quits.
+
+## Rendering files
+
+```bash
+tfx render loop.wav                    # writes loop-room.wav, or whichever look you left on
+tfx render loop.wav --look dub         # through Dub
+tfx render loop.wav wet.wav --tempo 90 # name the file, and set the tempo the echo follows
+```
+
+`render` puts a WAV through Space, Echo and Master as the look sets them, with the look's sends, and writes a stereo WAV at 44.1 kHz. It plays on past the end of the file until the tails die away, up to eight seconds. It won't replace a file that's already there unless you add `--force`.
+
+## Options
+
+```text
+--look, -l     Look to start on: Dry, Room, Dub, Lo-fi, Wash, Radio, Stadium
+--tempo, -t    Tempo in BPM, for the echo
+--output       Sound output to use: pacat, aplay, sox, ffplay, ..., or none
+--stream       Custom command that plays raw audio from stdin
+--latency      Output latency in seconds
+--sync         Follow the tempo of tBass, tDrums, tPiano or tBand running with --sync
+--demo         Start the demo band too
+--force        With render: replace the file if it already exists
+```
+
+The sound you leave tFx on is saved to `state.json` in your config folder (`~/.config/tfx` on Linux, `~/Library/Application Support/tfx` on macOS, `%APPDATA%\tfx` on Windows).
+
+### Settings
+
+To skip typing the same flags every time, put them in `settings.json` in the same folder:
+
+```json
+{
+  "output": "sox",
+  "latency": 0.062
+}
+```
+
+| Key       | Same as     | Value                                     |
+| --------- | ----------- | ----------------------------------------- |
+| `output`  | `--output`  | A player name, or `none`                  |
+| `stream`  | `--stream`  | A command that plays raw audio from stdin |
+| `latency` | `--latency` | Output latency in seconds                 |
+
+Every key is optional, and a flag typed on the command line wins over the file. tBass, tDrums, tPiano and tBand read the same keys from their own folders.
+
+### Playing with tBass, tDrums, tPiano and tBand
+
+Start tFx with `--sync` beside any app running with `--sync`, and the echo follows the shared tempo:
+
+```bash
+tdrums --sync   # in one terminal
+tfx --sync      # in another
+```
+
+A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone. The header says how the link stands, such as `following tdrums`.
+
+Set `NO_COLOR` to draw without colors. The cursor is then underlined.
+
+## Sound
+
+tFx streams its audio to one long-running player. It looks for one of these on your `PATH`:
+
+- `pacat` (PulseAudio and PipeWire) or `aplay` (ALSA) on Linux
+- `play` from SoX, or `ffplay`, anywhere
+
+With none of them, tFx still runs, says so when it starts, and the header says `sound: none`. To use another player, pass a command that reads raw 16-bit little-endian audio from stdin:
+
+```bash
+tfx --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
+```
+
+## Roadmap
+
+- **Sending from the apps**: tBand, tBass, tDrums, tPiano, tSynth and tSampler send to tFx through tSoundKit
+- **Through mode**, one key away: an app sends all its sound to tFx and tFx plays it, for effects on the dry sound itself. It's offered to apps played from a pattern, and to apps played by hand only where it adds 25 ms or less
+- **More views**: a mixer with a fader for every app, and a chain editor to add, remove and reorder the effects on each bus
+
+## Development
+
+```bash
+yarn install
+yarn build        # compile to dist
+yarn dev          # recompile on change
+yarn test         # build, then run the tests
+yarn lint         # prettier and xo
+yarn screenshots  # retake the readme's screenshots (needs tmux; ffmpeg for the GIF)
+yarn spike        # the latency test in docs/latency.md
+```
+
+- `src/link` is how apps talk to tFx: the frames they send over the socket, and the sink an app uses to send them.
+- `src/engine` is the sound: `mixer.ts` places each app's blocks on the shared clock and runs the buses, `worker.ts` runs it off the main thread, and `state.ts` holds the looks and every knob.
+- `src/render.ts` puts a file through a look, and `src/demo.ts` is the demo band.
+- `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes.
+- The effects, the limiter, WAV files, settings, sync and the help screen come from [tSoundKit](https://github.com/gfargo/tSoundKit).
+- `scripts/screenshots.mjs` retakes the pictures in `media` from the built app, in tmux, with nothing from your home folder. `yarn screenshots tfx-help` retakes just one.
+
+## Releasing
+
+Releases are made by [release-please](https://github.com/googleapis/release-please) from [Conventional Commits](https://www.conventionalcommits.org/) on `main`. It keeps a release pull request open that bumps the version and updates `changelog.md`. Merging that pull request tags the release and stages it on npm from GitHub Actions, with provenance. It goes live once a maintainer approves it under Staged Packages on npmjs.com.
 
 ## License
 
-MIT
+MIT © gfargo

@@ -1,0 +1,20 @@
+{
+  "name": "@gfargo/tfx",
+  "version": "0.0.0",
+  "private": true,
+  "description": "One effects app for the t-apps: a shared reverb and echo, a master chain and looks for a whole jam",
+  "license": "MIT",
+  "repository": "gfargo/tFX",
+  "author": "gfargo",
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "spike": "node spike/run.mjs",
+    "spike:quick": "node spike/run.mjs --quick"
+  },
+  "dependencies": {
+    "@gfargo/tsoundkit": "^0.18.1"
+  }
+}

@@ -1,3 +1,4 @@
 dist
 coverage
 changelog.md
+.release-please-manifest.json

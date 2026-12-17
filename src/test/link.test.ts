@@ -1,0 +1,151 @@
+import { spawn } from 'node:child_process'
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import process from 'node:process'
+import test from 'ava'
+import {
+  AlreadyRunningError,
+  type Connection,
+  freeStripName,
+  Hub,
+} from '../engine/hub.js'
+import type { AudioBlock } from '../link/protocol.js'
+import { FxSink } from '../link/sink.js'
+
+const address = () => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-link-'))
+  return path.join(folder, 'tfx.sock')
+}
+
+const ignore = () => undefined
+const quiet = { onJoin: ignore, onAudio: ignore, onLeave: ignore }
+
+const until = async (check: () => boolean, ms = 3000) => {
+  const start = Date.now()
+  while (!check()) {
+    if (Date.now() - start > ms) {
+      throw new Error('timed out')
+    }
+
+    // eslint-disable-next-line no-await-in-loop
+    await new Promise((resolve) => {
+      setTimeout(resolve, 10)
+    })
+  }
+}
+
+test('a free strip name gets a number when the name is taken', (t) => {
+  t.is(freeStripName('drums', new Set()), 'drums')
+  t.is(freeStripName('drums', new Set(['drums', 'drums-2'])), 'drums-3')
+})
+
+test('an app joins, sends audio, hears the look and leaves', async (t) => {
+  const socket = address()
+  const joined: Connection[] = []
+  const blocks: AudioBlock[] = []
+  const left: string[] = []
+  const hub = new Hub(socket, {
+    onJoin(connection) {
+      joined.push(connection)
+      connection.send({ look: 'Dub', delay: 0.012 })
+    },
+    onAudio(_connection, block) {
+      blocks.push(block)
+    },
+    onLeave(connection) {
+      left.push(connection.strip)
+    },
+  })
+  await hub.listen()
+  const states: string[] = []
+  const sink = new FxSink({
+    app: 'tbass',
+    sampleRate: 44_100,
+    address: socket,
+    onState(state) {
+      if (state) {
+        states.push(state.look)
+      }
+    },
+  })
+  await until(() => sink.linked && joined.length === 1)
+  t.is(joined[0]!.strip, 'tbass')
+  sink.send(1.5, new Float32Array([0.1, 0.2]))
+  await until(() => blocks.length === 1 && states.length === 1)
+  t.is(blocks[0]!.time, 1.5)
+  t.deepEqual(states, ['Dub'])
+  sink.close()
+  await until(() => left.length === 1)
+  hub.close()
+  t.false(fs.existsSync(socket))
+})
+
+test('two apps with one name get their own strips', async (t) => {
+  const socket = address()
+  const joined: string[] = []
+  const hub = new Hub(socket, {
+    onJoin(connection) {
+      joined.push(connection.strip)
+    },
+    onAudio: ignore,
+    onLeave: ignore,
+  })
+  await hub.listen()
+  const sinks = [1, 2].map(
+    () => new FxSink({ app: 'tpiano', sampleRate: 44_100, address: socket })
+  )
+  await until(() => joined.length === 2)
+  t.deepEqual(joined.toSorted(), ['tpiano', 'tpiano-2'])
+  for (const sink of sinks) {
+    sink.close()
+  }
+
+  hub.close()
+})
+
+test('a second hub at the same address is refused', async (t) => {
+  const socket = address()
+  const events = quiet
+  const first = new Hub(socket, events)
+  await first.listen()
+  await t.throwsAsync(new Hub(socket, events).listen(), {
+    instanceOf: AlreadyRunningError,
+  })
+  first.close()
+})
+
+test('a socket left by a crashed hub is cleared', async (t) => {
+  const socket = address()
+  // A process that listens and is killed at once leaves its socket behind.
+  const crashed = spawn(process.execPath, [
+    '-e',
+    `require('node:net').createServer().listen(${JSON.stringify(socket)}, () => process.kill(process.pid, 'SIGKILL'))`,
+  ])
+  await new Promise((resolve) => {
+    crashed.once('exit', resolve)
+  })
+  t.true(fs.existsSync(socket))
+  const hub = new Hub(socket, quiet)
+  await t.notThrowsAsync(hub.listen())
+  hub.close()
+})
+
+test('a file in the way that isn’t a socket is left alone', async (t) => {
+  const socket = address()
+  fs.writeFileSync(socket, 'keep me')
+  const hub = new Hub(socket, quiet)
+  await t.throwsAsync(hub.listen(), { message: /in the way/v })
+  t.is(fs.readFileSync(socket, 'utf8'), 'keep me')
+})
+
+test('a sink with no hub drops blocks instead of queueing them', (t) => {
+  const sink = new FxSink({
+    app: 'tdrums',
+    sampleRate: 44_100,
+    address: address(),
+  })
+  t.false(sink.send(0, new Float32Array(2)))
+  t.is(sink.dropped, 1)
+  sink.close()
+})

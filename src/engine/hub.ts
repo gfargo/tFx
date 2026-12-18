@@ -16,8 +16,8 @@ blocks on, and tells it when its strip changes.
 
 export type Connection = {
   /**
-  The strip's name: the app's `--name`, else the app's own, with a number
-  after it when that is taken.
+  The strip's name: the name the sender gave, else the app's own, with a
+  number after it when that is taken.
   */
   readonly strip: string
   readonly hello: Hello

@@ -687,7 +687,7 @@ export default function App({
           page={Math.min(helpPage, helpPages - 1)}
         />
         <Text dimColor wrap="truncate-end">
-          {helpFooterText(helpPages)}
+          {helpFooterText(helpPages, width)}
         </Text>
       </Box>
     )
@@ -836,7 +836,8 @@ const soundHeaderPart = (sound: Sound): HeaderPart | undefined => {
     case 'ready': {
       return soundPart({
         player: sound.output,
-        off: sound.gaveUp || (sound.output === 'off' && !sound.noPlayer),
+        off: sound.output === 'off' && !sound.noPlayer && !sound.gaveUp,
+        failed: sound.gaveUp,
         noPlayer: sound.noPlayer,
       })
     }

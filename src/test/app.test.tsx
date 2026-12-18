@@ -421,7 +421,7 @@ test('a player that gives up shows in the header, and its problem stays until Es
   tell({ type: 'player', output: 'off', gaveUp: true })
   await delay()
   let frame = plain(app.lastFrame())
-  t.regex(frame, /sound: off/v)
+  t.regex(frame, /sound: failed/v)
   t.regex(frame, /! sox stopped/v)
   app.stdin.write('\u{1B}[B')
   await delay(200)
@@ -434,7 +434,7 @@ test('a player that gives up shows in the header, and its problem stays until Es
   await delay(200)
   frame = plain(app.lastFrame())
   t.notRegex(frame, /! sox stopped/v)
-  t.regex(frame, /sound: off/v)
+  t.regex(frame, /sound: failed/v)
   app.unmount()
 })
 

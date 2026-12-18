@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.0](https://github.com/gfargo/tFx/compare/v0.2.0...v0.3.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* review pass: layout fits the window, cursor follows its row, second tFx quits, every bus knob reachable, edited looks come back with Ctrl+Y, clip mark, light theme ([134aff7](https://github.com/gfargo/tFx/commit/134aff7ac205f1abe5c62f5769e870745ae794a6))
+
+
+### 🐞 Bug Fixes
+
+* demo band ends with tFx on every exit; mute and end-stop knobs no longer mark the look edited ([#11](https://github.com/gfargo/tFx/issues/11)); corrupt state kept as .bak ([134aff7](https://github.com/gfargo/tFx/commit/134aff7ac205f1abe5c62f5769e870745ae794a6))
+
 ## [0.2.0](https://github.com/gfargo/tFx/compare/v0.1.1...v0.2.0) (2026-12-18)
 
 

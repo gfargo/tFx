@@ -1,15 +1,44 @@
 import { useApp, useInput, useWindowSize } from 'ink'
-import React, { useEffect, useRef, useState } from 'react'
+import React, { useEffect, useMemo, useRef, useState } from 'react'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
-import { Box, Text } from '@gfargo/tsoundkit/ink'
+import {
+  type HeaderPart,
+  headerParts,
+  soundPart,
+} from '@gfargo/tsoundkit/header'
+import {
+  Box,
+  HeaderLine,
+  helpFooterText,
+  helpOwnsKey,
+  helpPageStep,
+  MessageLine,
+  Text,
+  turnHelpPage,
+  useMessages,
+  wrapText,
+} from '@gfargo/tsoundkit/ink'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { syncStatusChoices } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import {
   CannotSuspendError,
   noColor,
   suspendToShell,
 } from '@gfargo/tsoundkit/terminal'
-import type { FromEngine, Snapshot, ToEngine } from '../engine/engine.js'
+import { cellWidth, truncateCells } from '@gfargo/tsoundkit/text'
+import {
+  isTooSmall,
+  TooSmallScreen,
+  tooSmallAllows,
+} from '@gfargo/tsoundkit/too-small'
+import type {
+  FromEngine,
+  Snapshot,
+  SyncState,
+  ToEngine,
+} from '../engine/engine.js'
 import {
   clampTempo,
   findLook,
@@ -17,32 +46,44 @@ import {
   rememberStrip,
   stripOf,
 } from '../engine/state.js'
-import Help from './help.js'
+import Help, { helpLayout, helpNotes } from './help.js'
 import {
   type Action,
   actionFor,
   applyAction,
   BUS_NAMES,
   busSummary,
+  cursorIndex,
   isOff,
+  knobPage,
+  KNOBS_PER_PAGE,
   knobReading,
   type RackState,
   rackRows,
   type Row,
   rowKey,
   rowKnobs,
+  settleCursor,
+  startRack,
 } from './rack.js'
 import { COLORS, levelBar, meterBar, percent } from './theme.js'
 
 export const MIN_COLUMNS = 56
 export const MIN_ROWS = 18
+const MINIMUM = { columns: MIN_COLUMNS, rows: MIN_ROWS }
+
+/**
+What the screen hears: the engine's messages, and the demo band stopping,
+which the command line reports on the same link.
+*/
+export type AppEvent = FromEngine | { type: 'demoStopped'; reason: string }
 
 /**
 The screen's side of the engine: messages to it, and a way to hear back.
 */
 export type EngineLink = {
   send(message: ToEngine): void
-  subscribe(listener: (message: FromEngine) => void): () => void
+  subscribe(listener: (message: AppEvent) => void): () => void
 }
 
 export type AppProps = {
@@ -53,28 +94,41 @@ export type AppProps = {
   */
   readonly onState?: (state: FxState) => void
   /**
-  A line to show at the start, such as a settings problem.
+  Problems from start-up, such as a broken settings file. They stay on the
+  message line until Esc, and in the help's notes.
   */
-  readonly notice?: string
+  readonly problems?: readonly string[]
+  /**
+  The app's messages. The command line passes its own, to show save
+  problems on it.
+  */
+  readonly messages?: MessageBoard
   readonly sync?: boolean
   /**
   The demo band is playing alongside.
   */
   readonly demo?: boolean
+  /**
+  Called as Ctrl+Z hands the terminal to the shell (true) and once it is
+  back (false), so the demo band can stop and go on with tFx.
+  */
+  readonly onSuspend?: (suspended: boolean) => void
 }
 
 type Sound =
   | { kind: 'starting' }
-  | { kind: 'ready'; output: string; noPlayer: boolean }
+  | { kind: 'ready'; output: string; noPlayer: boolean; gaveUp: boolean }
   | { kind: 'failed'; reason: string }
+
+const NO_PROBLEMS: readonly string[] = []
 
 const EMPTY: Snapshot = {
   strips: [],
   meters: { space: 0, echo: 0, master: 0 },
 }
 
-const NOTICE_SECONDS = 8
 const LATE_SHOWS_MS = 4000
+const CLIP_SHOWS_MS = 2000
 
 type LateTimes = Map<string, { count: number; at: number }>
 
@@ -106,30 +160,146 @@ export const lateNow = (
   return late
 }
 
+// Both sets list the apps in the snapshot's order.
+const sameSet = (a: ReadonlySet<string>, b: ReadonlySet<string>): boolean =>
+  [...a].join('\n') === [...b].join('\n')
+
+/**
+How the rows are shared out: how many app rows show and from which, the
+knob page under a bus, and whether the look's description has a line.
+Every line is counted, so the screen never runs past the window's height.
+*/
+export type RackLayout = {
+  /**
+  The first app row shown, and how many show.
+  */
+  firstApp: number
+  appRows: number
+  /**
+  Lines for the empty note, when no app is sending.
+  */
+  emptyLines: number
+  /**
+  Knobs shown under a bus, or 0 for no panel.
+  */
+  panelKnobs: number
+  description: boolean
+}
+
+export const rackLayout = ({
+  height,
+  apps,
+  cursorApp,
+  busKnobs,
+  extraLines = 0,
+}: {
+  height: number
+  apps: number
+  /**
+  The app row the cursor is on, or -1 when it's on a bus.
+  */
+  cursorApp: number
+  /**
+  The knobs of the bus the cursor is on, or 0 when it's on an app.
+  */
+  busKnobs: number
+  /**
+  Lines under the header, such as why the sound stopped.
+  */
+  extraLines?: number
+}): RackLayout => {
+  // Header, blank, apps heading, blank, buses heading, 3 buses, blank,
+  // looks, footer.
+  let room = height - (11 + extraLines)
+  const wanted = apps === 0 ? 2 : apps
+  // One app row at least, then the bus's knobs and the description, then
+  // as many more app rows as there's room for.
+  let appLines = 1
+  room -= appLines
+  // A bus's knobs: a blank, its title and a page of knobs.
+  let panelKnobs = 0
+  if (busKnobs > 0 && room >= 3) {
+    panelKnobs = Math.min(busKnobs, KNOBS_PER_PAGE, room - 2)
+    room -= panelKnobs + 2
+  }
+
+  const description = room >= 1
+  if (description) {
+    room -= 1
+  }
+
+  appLines += Math.max(0, Math.min(wanted - appLines, room))
+  if (apps === 0) {
+    return {
+      firstApp: 0,
+      appRows: 0,
+      emptyLines: appLines,
+      panelKnobs,
+      description,
+    }
+  }
+
+  // Keep the cursor's row in view, as near the middle as the list allows.
+  const focus = cursorApp === -1 ? 0 : cursorApp
+  const firstApp = Math.max(
+    0,
+    Math.min(apps - appLines, focus - Math.floor(appLines / 2))
+  )
+  return { firstApp, appRows: appLines, emptyLines: 0, panelKnobs, description }
+}
+
 export default function App({
   initial,
   engine,
   onState,
-  notice,
+  problems = NO_PROBLEMS,
+  messages,
   sync = false,
   demo = false,
+  onSuspend,
 }: AppProps) {
   type Joined = { name: string; app: string }
   const { exit, suspendTerminal } = useApp()
   const { columns, rows: windowRows } = useWindowSize()
-  const [rack, setRack] = useState<RackState>({
-    state: initial,
-    row: 0,
-    knob: 0,
-  })
-  const [joined, setJoined] = useState<Joined[]>([])
+  const board = useMemo(() => messages ?? new MessageBoard(), [messages])
+  const message = useMessages(board)
+  const [joinedShown, setJoinedShown] = useState<Joined[]>([])
+  const joined = joinedShown
+  // The apps as of the last message, so keys see the rows as they are now.
+  const joinedRef = useRef(joined)
+  const setJoined = (change: (current: Joined[]) => Joined[]) => {
+    joinedRef.current = change(joinedRef.current)
+    setJoinedShown(joinedRef.current)
+  }
+
+  const rowsNow = () => rackRows(joinedRef.current.map((each) => each.name))
+  const [rackShown, setRackShown] = useState<RackState>(() =>
+    startRack(initial, rackRows([]))
+  )
+  const rack = rackShown
+  // The Rack as of the last key, so keys that arrive together each see
+  // the one before.
+  const rackRef = useRef(rack)
+  const setRack = (change: (current: RackState) => RackState) => {
+    const next = settleCursor(change(rackRef.current), rowsNow())
+    if (next === rackRef.current) {
+      return
+    }
+
+    rackRef.current = next
+    setRackShown(next)
+  }
+
+  const replacedRef = useRef<FxState | undefined>(undefined)
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY)
   const [sound, setSound] = useState<Sound>({ kind: 'starting' })
-  const [syncStatus, setSyncStatus] = useState<string | undefined>(
-    sync ? 'joining' : undefined
+  const [syncLink, setSyncLink] = useState<SyncState | 'off' | undefined>(
+    undefined
   )
-  const [message, setMessage] = useState<string | undefined>(notice)
+  const [demoStopped, setDemoStopped] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
+  const [helpPage, setHelpPage] = useState(0)
+  const [clipping, setClipping] = useState(false)
   const tapperRef = useRef(new TapTempo())
   // Tempo that came from another app over the sync link: applied here
   // without being sent back out.
@@ -138,6 +308,14 @@ export default function App({
   const [recentlyLate, setRecentlyLate] = useState<ReadonlySet<string>>(
     () => new Set()
   )
+
+  useEffect(() => {
+    for (const [index, text] of problems.entries()) {
+      board.problem(text, { id: `start:${index}` })
+    }
+    // Only the problems tFx started with.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [board])
 
   useEffect(
     () =>
@@ -148,9 +326,25 @@ export default function App({
               kind: 'ready',
               output: event.output,
               noPlayer: event.noPlayer,
+              gaveUp: false,
             })
             if (event.problems.length > 0 && event.noPlayer) {
-              setMessage(`Sound: ${event.problems.join('; ')}`)
+              board.problem(`Sound: ${event.problems.join('; ')}`, {
+                id: 'player',
+              })
+            }
+
+            break
+          }
+
+          case 'player': {
+            setSound((current) =>
+              current.kind === 'ready'
+                ? { ...current, output: event.output, gaveUp: event.gaveUp }
+                : current
+            )
+            if (!event.gaveUp) {
+              board.resolve('player')
             }
 
             break
@@ -163,7 +357,12 @@ export default function App({
 
           case 'snapshot': {
             setSnapshot(event.snapshot)
-            setRecentlyLate(lateNow(lateRef.current, event.snapshot))
+            const late = lateNow(lateRef.current, event.snapshot)
+            setRecentlyLate((before) => (sameSet(before, late) ? before : late))
+            if (event.snapshot.meters.master >= 1) {
+              setClipping(true)
+            }
+
             break
           }
 
@@ -183,6 +382,8 @@ export default function App({
             setJoined((list) =>
               list.filter((each) => each.name !== event.strip)
             )
+            // The cursor moves on only if its own app left.
+            setRack((current) => current)
             break
           }
 
@@ -196,19 +397,62 @@ export default function App({
           }
 
           case 'sync': {
-            setSyncStatus(event.status)
+            setSyncLink(event.link)
+            if (event.link !== 'off') {
+              board.resolve('sync')
+            }
+
             break
           }
 
-          case 'notice':
+          case 'notice': {
+            board.notice(event.text)
+            break
+          }
+
           case 'problem': {
-            setMessage(event.text)
+            board.problem(event.text, { id: event.id ?? event.text })
+            break
+          }
+
+          case 'demoStopped': {
+            setDemoStopped(true)
+            board.problem(event.reason, { id: 'demo' })
             break
           }
         }
       }),
-    [engine]
+    [engine, board]
   )
+
+  // "clip" shows for a moment after the master hits the limiter.
+  useEffect(() => {
+    if (!clipping) {
+      return
+    }
+
+    const timer = setTimeout(() => {
+      setClipping(false)
+    }, CLIP_SHOWS_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [clipping, snapshot])
+
+  // "late" goes after a few seconds even when no new snapshot comes.
+  useEffect(() => {
+    if (recentlyLate.size === 0) {
+      return
+    }
+
+    const timer = setTimeout(() => {
+      const late = lateNow(lateRef.current, snapshot)
+      setRecentlyLate((before) => (sameSet(before, late) ? before : late))
+    }, LATE_SHOWS_MS)
+    return () => {
+      clearTimeout(timer)
+    }
+  }, [recentlyLate, snapshot])
 
   // Every change to the sound goes to the engine, and to be saved.
   const firstStateRef = useRef(true)
@@ -231,20 +475,79 @@ export default function App({
     onState?.(rack.state)
   }, [engine, onState, rack.state])
 
-  useEffect(() => {
-    if (message === undefined) {
+  const width = columns > 0 ? columns : 80
+  const height = windowRows > 0 ? windowRows : 24
+  const tooSmall = isTooSmall({ columns, rows: windowRows }, MINIMUM)
+  const syncWords =
+    syncLink === undefined
+      ? sync
+        ? ['Sync: joining']
+        : undefined
+      : syncLink === 'off'
+        ? ['Sync: off']
+        : syncStatusChoices(syncLink)
+  const notes = helpNotes({
+    syncText: syncWords?.[0],
+    problems: board.recall(),
+  })
+  const helpHeight = height - 3
+  const helpPages = helpLayout({ width: width - 2, height: helpHeight, notes })
+    .pages.length
+
+  /**
+  A look key, R, or Ctrl+Y changed the look: say what it replaced, and keep
+  your changes to bring back.
+  */
+  const switchLook = (action: Action) => {
+    const before = rackRef.current.state
+    setRack((current) => applyAction(current, rowsNow(), action))
+    if (!before.edited) {
       return
     }
 
-    const timer = setTimeout(() => {
-      setMessage(undefined)
-    }, NOTICE_SECONDS * 1000)
-    return () => {
-      clearTimeout(timer)
-    }
-  }, [message])
+    const after = rackRef.current.state
+    replacedRef.current = before
+    board.notice(
+      after.look === before.look
+        ? `${after.look} put back; Ctrl+Y brings back your changes`
+        : `${after.look} replaced your changed ${before.look}; Ctrl+Y brings it back`,
+      {
+        short:
+          after.look === before.look
+            ? 'Ctrl+Y brings back your changes'
+            : `Ctrl+Y brings back ${before.look}*`,
+      }
+    )
+  }
 
-  const rows = rackRows(joined.map((each) => each.name))
+  const bringBack = () => {
+    const replaced = replacedRef.current
+    if (replaced === undefined) {
+      board.notice('Nothing to bring back')
+      return
+    }
+
+    const before = rackRef.current.state
+    replacedRef.current = before.edited ? before : undefined
+    setRack((current) => ({
+      ...current,
+      state: {
+        ...replaced,
+        // The tempo and mutes are as they are now; apps that joined since
+        // keep what they have.
+        tempo: current.state.tempo,
+        strips: Object.fromEntries(
+          Object.entries({ ...current.state.strips, ...replaced.strips }).map(
+            ([name, strip]) => [
+              name,
+              { ...strip, muted: stripOf(current.state, name).muted },
+            ]
+          )
+        ),
+      },
+    }))
+    board.notice(`Brought back your changed ${replaced.look}`)
+  }
 
   const handle = (action: Action) => {
     switch (action.type) {
@@ -254,18 +557,24 @@ export default function App({
       }
 
       case 'suspend': {
-        suspendToShell(suspendTerminal).catch((error: unknown) => {
-          setMessage(
-            error instanceof CannotSuspendError
-              ? `${error.message}: this terminal has no job control`
-              : `Couldn't suspend: ${error instanceof Error ? error.message : String(error)}`
-          )
-        })
+        onSuspend?.(true)
+        suspendToShell(suspendTerminal)
+          .catch((error: unknown) => {
+            board.notice(
+              error instanceof CannotSuspendError
+                ? `${error.message}: this terminal has no job control`
+                : `Couldn't suspend: ${error instanceof Error ? error.message : String(error)}`
+            )
+          })
+          .finally(() => {
+            onSuspend?.(false)
+          })
         return
       }
 
       case 'help': {
         setShowHelp((shown) => !shown)
+        setHelpPage(0)
         return
       }
 
@@ -275,8 +584,9 @@ export default function App({
           return
         }
 
+        board.dismiss()
         engine.send({ type: 'panic' })
-        setMessage('Tails silenced')
+        board.notice('Silenced')
         return
       }
 
@@ -292,25 +602,45 @@ export default function App({
         return
       }
 
+      case 'bringBack': {
+        bringBack()
+        return
+      }
+
+      case 'look':
+      case 'lookAt':
+      case 'reset': {
+        switchLook(action)
+        return
+      }
+
       case 'row':
       case 'knob':
       case 'turn':
-      case 'look':
-      case 'lookAt':
       case 'toggle':
-      case 'reset':
       case 'tempo': {
-        setRack((current) => applyAction(current, rows, action))
+        setRack((current) => applyAction(current, rowsNow(), action))
       }
     }
   }
 
   useInput((input, key) => {
-    setMessage(undefined)
     // Keys typed quickly, or pasted, can arrive together.
     for (const [one, oneKey] of splitKeys(input, key)) {
+      if (tooSmall && !tooSmallAllows(one, oneKey)) {
+        continue
+      }
+
+      // With the help open, ↑ ↓ and the page keys turn its pages, and only
+      // closing it, suspending and quitting act.
+      if (showHelp && helpOwnsKey(oneKey, helpPages)) {
+        setHelpPage((page) =>
+          turnHelpPage(page, helpPageStep(oneKey), helpPages)
+        )
+        continue
+      }
+
       const action = actionFor(one, oneKey)
-      // With the help open, only closing it, suspending and quitting work.
       if (
         action !== undefined &&
         (!showHelp ||
@@ -321,17 +651,15 @@ export default function App({
     }
   })
 
-  const width = columns > 0 ? columns : 80
-  const height = windowRows > 0 ? windowRows : 24
-  if (width < MIN_COLUMNS || height < MIN_ROWS) {
+  if (tooSmall) {
     return (
-      <Box flexDirection="column">
-        <Text bold>tFx needs a bigger window</Text>
-        <Text>
-          It's {width}×{height}; make it at least {MIN_COLUMNS}×{MIN_ROWS}.
-        </Text>
-        <Text dimColor>The effects keep playing. Ctrl+C quits.</Text>
-      </Box>
+      <TooSmallScreen
+        app="tFx"
+        columns={width}
+        rows={height}
+        minimum={MINIMUM}
+        keepsGoing="The effects keep playing."
+      />
     )
   }
 
@@ -339,11 +667,13 @@ export default function App({
     <Header
       state={rack.state}
       sound={sound}
-      syncStatus={syncStatus}
+      syncWords={syncWords}
       apps={joined.length}
-      width={width}
+      width={width - 2}
     />
   )
+  const failureLines =
+    sound.kind === 'failed' ? wrapText(sound.reason, width - 2).length : 0
 
   if (showHelp) {
     return (
@@ -352,68 +682,79 @@ export default function App({
         <Text> </Text>
         <Help
           width={width - 2}
-          height={height - 3}
-          syncText={
-            syncStatus === undefined
-              ? undefined
-              : `Sync: ${syncStatus}; the echo follows the shared tempo`
-          }
+          height={helpHeight - failureLines}
+          notes={notes}
+          page={Math.min(helpPage, helpPages - 1)}
         />
+        <Text dimColor wrap="truncate-end">
+          {helpFooterText(helpPages)}
+        </Text>
       </Box>
     )
   }
 
-  const row = Math.min(rack.row, rows.length - 1)
+  const rows = rackRows(joined.map((each) => each.name))
+  const row = cursorIndex(rack, rows)
   const selected = rows[row]
   const knobs = selected ? rowKnobs(rack.state, selected) : []
-  const knob = Math.min(rack.knob, knobs.length - 1)
-  // Name, gaps, percentages and the wet column take about 42 columns; the
+  const knob = Math.max(0, Math.min(rack.knob, knobs.length - 1))
+  // Name, gaps, percentages and the lag column take about 42 columns; the
   // three bars share the rest.
   const bar = Math.max(4, Math.min(16, Math.floor((width - 44) / 3)))
   const look = findLook(rack.state.look)
   const strips = new Map(snapshot.strips.map((each) => [each.name, each]))
-  // Rows: header, blank, apps heading, apps (or the empty note), blank,
-  // buses heading, 3 buses, blank, panel title, knobs, blank, looks,
-  // description, footer.
-  const appLines = Math.max(joined.length, 2)
-  const fixed =
-    1 + 1 + 1 + appLines + 1 + 1 + 3 + 1 + 1 + knobs.length + 1 + 1 + 1
-  const showDescription = fixed + 1 <= height
-  const showPanel =
-    fixed - (knobs.length + 2) + (showDescription ? 1 : 0) <= height
+  const appRows = rows.filter(
+    (each): each is Extract<Row, { kind: 'strip' }> => each.kind === 'strip'
+  )
+  const layout = rackLayout({
+    height,
+    apps: appRows.length,
+    cursorApp: selected?.kind === 'strip' ? row : -1,
+    busKnobs: selected?.kind === 'bus' ? knobs.length : 0,
+    extraLines: failureLines,
+  })
+  const shownApps = appRows.slice(
+    layout.firstApp,
+    layout.firstApp + layout.appRows
+  )
+  const hidden = appRows.length - shownApps.length
 
   return (
     <Box flexDirection="column" paddingX={1}>
       {header}
       <Text> </Text>
-      <Text dimColor>
+      <Text dimColor wrap="truncate-end">
         {'  '}
         {'APP'.padEnd(11)}
         {'IN'.padEnd(bar + 2)}
         {'SPACE'.padEnd(bar + 6)}
         {'ECHO'.padEnd(bar + 6)}
-        WET
+        {'LAG'.padEnd(5)}
+        {hidden > 0 ? `+${hidden} more` : ''}
       </Text>
-      {joined.length === 0 ? (
-        <EmptyNote demo={demo} />
+      {appRows.length === 0 ? (
+        <EmptyNote
+          demo={demo}
+          demoStopped={demoStopped}
+          lines={layout.emptyLines}
+        />
       ) : (
-        rows
-          .filter(
-            (each): each is Extract<Row, { kind: 'strip' }> =>
-              each.kind === 'strip'
-          )
-          .map((each, index) => (
-            <StripRow
-              key={rowKey(each)}
-              name={each.name}
-              state={rack.state}
-              cursor={index === row}
-              peak={strips.get(each.name)?.peak ?? 0}
-              delayMs={strips.get(each.name)?.delayMs}
-              late={recentlyLate.has(each.name)}
-              bar={bar}
-            />
-          ))
+        shownApps.map((each) => (
+          <StripRow
+            key={rowKey(each)}
+            name={each.name}
+            state={rack.state}
+            knob={
+              selected !== undefined && rowKey(selected) === rowKey(each)
+                ? knob
+                : undefined
+            }
+            peak={strips.get(each.name)?.peak ?? 0}
+            delayMs={strips.get(each.name)?.delayMs}
+            late={recentlyLate.has(each.name)}
+            bar={bar}
+          />
+        ))
       )}
       <Text> </Text>
       <Text dimColor>
@@ -433,17 +774,19 @@ export default function App({
             state={rack.state}
             cursor={selected !== undefined && rowKey(selected) === rowKey(each)}
             peak={snapshot.meters[each.bus]}
+            clip={each.bus === 'master' && clipping}
             bar={bar}
             width={width - 2}
           />
         ))}
-      {showPanel && selected ? (
+      {layout.panelKnobs > 0 && selected?.kind === 'bus' ? (
         <>
           <Text> </Text>
           <Panel
             state={rack.state}
             row={selected}
             knob={knob}
+            perPage={layout.panelKnobs}
             width={width - 2}
           />
         </>
@@ -454,15 +797,20 @@ export default function App({
         edited={rack.state.edited}
         width={width - 2}
       />
-      {showDescription ? (
-        <Text dimColor wrap="truncate-end">
-          {message ?? look?.description ?? ''}
-        </Text>
+      {layout.description ? (
+        message === undefined ? (
+          <Text dimColor wrap="truncate-end">
+            {look?.description ?? ''}
+          </Text>
+        ) : (
+          <MessageLine message={message} width={width - 2} />
+        )
       ) : undefined}
-      <Footer
-        width={width - 2}
-        message={showDescription ? undefined : message}
-      />
+      {message === undefined || layout.description ? (
+        <Footer width={width - 2} />
+      ) : (
+        <MessageLine message={message} width={width - 2} />
+      )}
     </Box>
   )
 }
@@ -470,54 +818,65 @@ export default function App({
 type HeaderProps = {
   readonly state: FxState
   readonly sound: Sound
-  readonly syncStatus: string | undefined
+  /**
+  How the shared beat stands, longest wording first, or nothing without
+  --sync.
+  */
+  readonly syncWords: readonly string[] | undefined
   readonly apps: number
   readonly width: number
 }
 
-const soundText = (sound: Sound): string => {
+const soundHeaderPart = (sound: Sound): HeaderPart | undefined => {
   switch (sound.kind) {
     case 'starting': {
-      return 'sound: starting'
+      return undefined
     }
 
     case 'ready': {
-      return sound.noPlayer ? 'sound: none' : `sound: ${sound.output}`
+      return soundPart({
+        player: sound.output,
+        off: sound.gaveUp || (sound.output === 'off' && !sound.noPlayer),
+        noPlayer: sound.noPlayer,
+      })
     }
 
     case 'failed': {
-      return 'sound: stopped'
+      return { text: 'sound: stopped', short: 'stopped', problem: true }
     }
   }
 }
 
-function Header({ state, sound, syncStatus, apps, width }: HeaderProps) {
-  const parts = [
-    `${state.tempo} BPM`,
-    `${apps} ${apps === 1 ? 'app' : 'apps'}`,
-    soundText(sound),
-    ...(syncStatus === undefined ? [] : [`sync: ${syncStatus}`]),
-  ]
-  // Drop parts from the end until the line fits.
-  const look = `${state.look}${state.edited ? ' (edited)' : ''}`
-  let shown = parts
-  while (
-    shown.length > 1 &&
-    6 + look.length + shown.join(' · ').length + 3 > width - 2
-  ) {
-    shown = shown.slice(0, -1)
-  }
+/**
+The header shows only what tells you something: the look and tempo, how
+many apps are sending, the shared beat with --sync, and the sound only when
+something is wrong with it.
+*/
+export const headerPartsFor = ({
+  state,
+  sound,
+  syncWords,
+  apps,
+}: Omit<HeaderProps, 'width'>): HeaderPart[] =>
+  headerParts([
+    { text: 'tFx', bold: true, color: COLORS.brand },
+    { text: state.look, bold: true },
+    { text: `${state.tempo} BPM`, strong: String(state.tempo) },
+    { text: `${apps} ${apps === 1 ? 'app' : 'apps'}`, dim: true, drop: 2 },
+    syncWords !== undefined && {
+      text: syncWords[0]!,
+      short: syncWords.at(-1)!,
+      shorten: 3,
+      drop: 1,
+      dim: true,
+    },
+    soundHeaderPart(sound),
+  ])
 
+function Header({ width, sound, ...rest }: HeaderProps) {
   return (
     <Box flexDirection="column">
-      <Text wrap="truncate-end">
-        <Text bold color={COLORS.brand}>
-          tFx
-        </Text>
-        {'  '}
-        <Text bold>{look}</Text>
-        <Text dimColor> · {shown.join(' · ')}</Text>
-      </Text>
+      <HeaderLine parts={headerPartsFor({ sound, ...rest })} width={width} />
       {sound.kind === 'failed' ? (
         <Text color={COLORS.clip} wrap="wrap">
           {sound.reason}
@@ -527,19 +886,41 @@ function Header({ state, sound, syncStatus, apps, width }: HeaderProps) {
   )
 }
 
-function EmptyNote({ demo }: { readonly demo: boolean }) {
+function EmptyNote({
+  demo,
+  demoStopped,
+  lines,
+}: {
+  readonly demo: boolean
+  readonly demoStopped: boolean
+  readonly lines: number
+}) {
+  const [first, second] = demoStopped
+    ? [
+        'The demo band stopped; see the message below.',
+        'Start an app, or tfx --demo again.',
+      ]
+    : demo
+      ? [
+          'The demo band is joining…',
+          'Its drums, bass and keys show here as they connect.',
+        ]
+      : [
+          'No apps are sending yet.',
+          'Run tfx --demo to hear a band through the effects.',
+        ]
   return (
     <Box flexDirection="column">
-      <Text dimColor>
+      <Text dimColor wrap="truncate-end">
         {'  '}
-        {demo ? 'The demo band is joining…' : 'No apps are sending yet.'}
+        {first}
       </Text>
-      <Text dimColor>
-        {'  '}
-        {demo
-          ? 'Its drums, bass and keys show here as they connect.'
-          : 'Run tfx --demo to hear a band through the effects.'}
-      </Text>
+      {lines > 1 ? (
+        <Text dimColor wrap="truncate-end">
+          {'  '}
+          {second}
+        </Text>
+      ) : undefined}
     </Box>
   )
 }
@@ -547,7 +928,11 @@ function EmptyNote({ demo }: { readonly demo: boolean }) {
 type StripRowProps = {
   readonly name: string
   readonly state: FxState
-  readonly cursor: boolean
+  /**
+  The send Tab has picked, 0 for Space and 1 for Echo, when the cursor is on
+  this row.
+  */
+  readonly knob: number | undefined
   readonly peak: number
   readonly delayMs: number | undefined
   /**
@@ -557,10 +942,17 @@ type StripRowProps = {
   readonly bar: number
 }
 
+/**
+How far behind the dry sound an app's effects play: nothing when they're
+right on it, else "+12 ms".
+*/
+export const lagText = (delayMs: number | undefined): string =>
+  delayMs === undefined || delayMs < 1 ? '' : `+${Math.round(delayMs)} ms`
+
 function StripRow({
   name,
   state,
-  cursor,
+  knob,
   peak,
   delayMs,
   late,
@@ -568,37 +960,50 @@ function StripRow({
 }: StripRowProps) {
   const strip = stripOf(state, name)
   const off = strip.muted
-  const label = name.length > 10 ? `${name.slice(0, 9)}…` : name
+  const cursor = knob !== undefined
+  const label = truncateCells(name, 10)
+  const send = (which: 0 | 1) => {
+    const value = which === 0 ? strip.sendA : strip.sendB
+    const on = knob === which
+    return (
+      <>
+        <Text
+          color={off ? COLORS.muted : which === 0 ? COLORS.space : COLORS.echo}
+          dimColor={cursor && !on && !noColor}
+        >
+          {levelBar(value, bar)}
+        </Text>
+        <Text bold={on} inverse={on} dimColor={!on}>
+          {percent(value)}
+        </Text>
+        {'  '}
+      </>
+    )
+  }
+
   return (
     <Text wrap="truncate-end">
       <Text color={COLORS.brand}>{cursor ? '▸ ' : '  '}</Text>
       <Text bold={cursor} underline={noColor && cursor} dimColor={off}>
-        {label.padEnd(11)}
+        {label}
+        {' '.repeat(Math.max(1, 11 - cellWidth(label)))}
       </Text>
       <Text color={off ? COLORS.muted : COLORS.meter}>
         {meterBar(peak, bar)}
       </Text>
       {'  '}
-      <Text color={off ? COLORS.muted : COLORS.space}>
-        {levelBar(strip.sendA, bar)}
-      </Text>
-      <Text dimColor>{`${percent(strip.sendA)}  `}</Text>
-      <Text color={off ? COLORS.muted : COLORS.echo}>
-        {levelBar(strip.sendB, bar)}
-      </Text>
-      <Text dimColor>{`${percent(strip.sendB)}  `}</Text>
+      {send(0)}
+      {send(1)}
       {off ? (
         <Text dimColor>muted</Text>
       ) : (
-        <Text dimColor>
-          {delayMs === undefined
-            ? ''
-            : delayMs < 1
-              ? 'in time'
-              : `+${Math.round(delayMs)} ms`}
-        </Text>
+        <Text dimColor>{lagText(delayMs)}</Text>
       )}
-      {!off && late ? <Text color={COLORS.hot}> late</Text> : undefined}
+      {!off && late ? (
+        <Text color={COLORS.hot}>
+          {lagText(delayMs) === '' ? 'late' : ' late'}
+        </Text>
+      ) : undefined}
     </Text>
   )
 }
@@ -608,11 +1013,15 @@ type BusRowProps = {
   readonly state: FxState
   readonly cursor: boolean
   readonly peak: number
+  /**
+  The master hit the limiter just now.
+  */
+  readonly clip: boolean
   readonly bar: number
   readonly width: number
 }
 
-function BusRow({ row, state, cursor, peak, bar, width }: BusRowProps) {
+function BusRow({ row, state, cursor, peak, clip, bar, width }: BusRowProps) {
   const off = isOff(state, row)
   const color = COLORS[row.bus]
   const summary = off ? 'bypassed' : busSummary(state, row.bus)
@@ -620,7 +1029,8 @@ function BusRow({ row, state, cursor, peak, bar, width }: BusRowProps) {
     row.bus === 'master'
       ? ''
       : `  return ${percent(state.returns[row.bus]).trim()}`
-  const room = Math.max(4, width - 2 - 11 - bar - 2)
+  const mark = clip && !off ? 'clip  ' : ''
+  const room = Math.max(4, width - 2 - 11 - bar - 2 - mark.length)
   const text = `${summary}${off ? '' : level}`
   return (
     <Text wrap="truncate-end">
@@ -636,55 +1046,58 @@ function BusRow({ row, state, cursor, peak, bar, width }: BusRowProps) {
         {meterBar(off ? 0 : peak, bar)}
       </Text>
       {'  '}
-      <Text dimColor={off}>
-        {text.length > room ? `${text.slice(0, room - 1)}…` : text}
-      </Text>
+      {mark === '' ? undefined : (
+        <Text bold color={COLORS.clip}>
+          {mark}
+        </Text>
+      )}
+      <Text dimColor={off}>{truncateCells(text, room)}</Text>
     </Text>
   )
 }
 
 type PanelProps = {
   readonly state: FxState
-  readonly row: Row
+  readonly row: Extract<Row, { kind: 'bus' }>
   readonly knob: number
+  /**
+  Knobs on a page: Tab goes on to the next.
+  */
+  readonly perPage: number
   readonly width: number
 }
 
-function Panel({ state, row, knob, width }: PanelProps) {
+function Panel({ state, row, knob, perPage, width }: PanelProps) {
   const knobs = rowKnobs(state, row)
-  const title =
-    row.kind === 'strip' ? `${row.name} sends` : `${BUS_NAMES[row.bus]} bus`
-  const color = row.kind === 'strip' ? COLORS.brand : COLORS[row.bus]
-  const rule = '─'.repeat(Math.max(0, Math.min(width, 60) - title.length - 4))
+  const { page, pages, first } = knobPage(knob, knobs.length, perPage)
+  const color = COLORS[row.bus]
   const bar = Math.max(8, Math.min(30, width - 32))
   return (
     <Box flexDirection="column">
-      <Text>
-        <Text dimColor>── </Text>
+      <Text wrap="truncate-end">
         <Text bold color={color}>
-          {title}
+          {BUS_NAMES[row.bus]} bus
         </Text>
-        <Text dimColor> {rule}</Text>
+        {pages > 1 ? (
+          <Text dimColor>
+            {'  '}
+            {page + 1}/{pages}
+          </Text>
+        ) : undefined}
       </Text>
       {knobs.length === 0 ? (
         <Text dimColor> Nothing to turn on this bus</Text>
       ) : (
-        knobs.map((each, index) => {
+        knobs.slice(first, first + perPage).map((each, index) => {
           const reading = knobReading(state, each)
-          const on = index === knob
-          const knobColor =
-            row.kind === 'strip'
-              ? each.kind === 'send' && each.which === 'sendA'
-                ? COLORS.space
-                : COLORS.echo
-              : color
+          const on = first + index === knob
           return (
-            <Text key={each.label} wrap="truncate-end">
+            <Text key={each.label + String(first + index)} wrap="truncate-end">
               <Text color={COLORS.brand}>{on ? '▸ ' : '  '}</Text>
               <Text bold={on} underline={noColor && on}>
-                {each.label.padEnd(12)}
+                {truncateCells(each.label, 11).padEnd(12)}
               </Text>
-              <Text color={knobColor} dimColor={!on && !noColor}>
+              <Text color={color} dimColor={!on && !noColor}>
                 {levelBar(reading.position, bar)}
               </Text>
               <Text> {reading.text}</Text>
@@ -702,75 +1115,95 @@ type LooksProps = {
   readonly width: number
 }
 
-function Looks({ current, edited, width }: LooksProps) {
-  const full = LOOKS.reduce((sum, look) => sum + look.name.length + 4, 0) + 9
-  const gap = full + LOOKS.length <= width ? '  ' : ' '
-  const short = full > width
+/**
+The looks in a line: every name where they fit, else only their numbers
+around the current look's name, as "1 2 3 Dub* 4 5 6 7". An edited look
+has a star.
+*/
+export const looksLine = ({
+  current,
+  edited,
+  width,
+}: LooksProps): Array<{ text: string; on: boolean; key: number }> => {
+  const full = LOOKS.map((look, index) =>
+    look.name === current
+      ? ` ${index + 1} ${look.name}${edited ? '*' : ''} `
+      : `${index + 1} ${look.name}`
+  )
+  const fullWidth =
+    5 + full.reduce((sum, text) => sum + cellWidth(text), 0) + full.length * 2
+  const short = fullWidth > width
+  return LOOKS.map((look, index) => {
+    const on = look.name === current
+    return {
+      key: index + 1,
+      on,
+      text: short && !on ? `${index + 1}` : full[index]!,
+    }
+  })
+}
+
+function Looks(props: LooksProps) {
+  const parts = looksLine(props)
+  const gap = parts.some((each) => !each.on && each.text.includes(' '))
+    ? '  '
+    : ' '
   return (
     <Text wrap="truncate-end">
       <Text dimColor>LOOK </Text>
-      {LOOKS.map((look, index) => {
-        const on = look.name === current
-        const name = short && !on ? look.name.slice(0, 3) : look.name
-        return (
-          <Text key={look.name}>
-            {index === 0 ? ' ' : gap}
-            <Text dimColor>{index + 1} </Text>
-            <Text
-              bold={on}
-              inverse={on}
-              color={on ? COLORS.brand : undefined}
-              dimColor={!on}
-            >
-              {on ? ` ${name}${edited ? '*' : ''} ` : name}
-            </Text>
+      {parts.map((part, index) => (
+        <Text key={part.key}>
+          {index === 0 ? ' ' : gap}
+          <Text
+            bold={part.on}
+            inverse={part.on}
+            color={part.on ? COLORS.brand : undefined}
+            dimColor={!part.on}
+          >
+            {part.text}
           </Text>
-        )
-      })}
+        </Text>
+      ))}
     </Text>
   )
 }
 
-const FOOTER_PARTS: ReadonlyArray<readonly [string, string]> = [
-  ['↑↓', 'row'],
-  ['tab', 'knob'],
-  ['←→', 'turn'],
-  [', .', 'look'],
-  ['m', 'mute'],
-  ['esc', 'hush'],
-  ['?', 'help'],
+/**
+The footer's keys, left to right, with the order they go in when the
+window is narrow: the lowest number goes first. "? help" always stays.
+*/
+const FOOTER_PARTS: ReadonlyArray<
+  readonly [keys: string, what: string, drop: number]
+> = [
+  ['↑↓', 'row', 4],
+  ['Tab', 'knob', 5],
+  ['←→', 'turn', 6],
+  [', .', 'look', 1],
+  ['M', 'mute', 3],
+  ['Esc', 'silence', 2],
+  ['Ctrl+C', 'quit', 7],
+  ['?', 'help', Infinity],
 ]
 
-function Footer({
-  width,
-  message,
-}: {
-  readonly width: number
-  readonly message: string | undefined
-}) {
-  if (message !== undefined) {
-    return (
-      <Text color={COLORS.hot} wrap="truncate-end">
-        {message}
-      </Text>
-    )
+/**
+The footer's text for a width: as many of its keys as fit, two spaces
+apart, keeping "? help".
+*/
+export const footerText = (width: number): string => {
+  let parts = [...FOOTER_PARTS]
+  const text = () => parts.map(([keys, what]) => `${keys} ${what}`).join('  ')
+  while (cellWidth(text()) > width && parts.length > 1) {
+    const lowest = Math.min(...parts.map((part) => part[2]))
+    parts = parts.filter((part) => part[2] !== lowest)
   }
 
-  const parts: string[] = []
-  let used = 0
-  for (const [keys, what] of FOOTER_PARTS) {
-    const text = `${keys} ${what}`
-    if (used + text.length + 3 > width) {
-      break
-    }
+  return text()
+}
 
-    parts.push(text)
-    used += text.length + 3
-  }
-
+function Footer({ width }: { readonly width: number }) {
   return (
     <Text dimColor wrap="truncate-end">
-      {parts.join(' '.repeat(3))}
+      {footerText(width)}
     </Text>
   )
 }

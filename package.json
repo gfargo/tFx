@@ -70,6 +70,9 @@
     "files": [
       "dist/**/*.test.js"
     ],
-    "timeout": "30s"
+    "timeout": "30s",
+    "environmentVariables": {
+      "NO_COLOR": "1"
+    }
   }
 }

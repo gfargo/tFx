@@ -1,8 +1,28 @@
 import test from 'ava'
-import { initialState, stripOf } from '../engine/state.js'
-import { actionFor, applyAction, rackRows, rowKnobs } from '../ui/rack.js'
+import { initialState, stripOf, withStrip } from '../engine/state.js'
+import {
+  actionFor,
+  applyAction,
+  cursorIndex,
+  knobPage,
+  type RackState,
+  rackRows,
+  rowKey,
+  rowKnobs,
+  settleCursor,
+  startRack,
+} from '../ui/rack.js'
 
 const rows = rackRows(['drums', 'bass'])
+
+/**
+A Rack with the cursor on row `index` of `rows`.
+*/
+const rackOn = (index: number, state = initialState('Dub')): RackState => ({
+  ...startRack(state, rows),
+  row: rowKey(rows[index]!),
+  rowIndex: index,
+})
 
 test('the rack lists apps, then the buses', (t) => {
   t.deepEqual(
@@ -37,7 +57,7 @@ test('R puts the look back, upper or lower case', (t) => {
 })
 
 test('turning a send changes only that app', (t) => {
-  const start = { state: initialState('Dub'), row: 0, knob: 0 }
+  const start = rackOn(0)
   const turned = applyAction(start, rows, {
     type: 'turn',
     steps: 5,
@@ -50,18 +70,67 @@ test('turning a send changes only that app', (t) => {
   t.is(stripOf(turned.state, 'bass').sendA, stripOf(start.state, 'bass').sendA)
 })
 
-test('the cursor stays on the rack and its knobs', (t) => {
-  let rack = { state: initialState('Dub'), row: 0, knob: 0 }
+test('the cursor stays on the rack, and Tab goes round the knobs', (t) => {
+  let rack = rackOn(0)
   for (let index = 0; index < 10; index++) {
     rack = applyAction(rack, rows, { type: 'row', step: 1 })
   }
 
-  t.is(rack.row, rows.length - 1)
-  for (let index = 0; index < 10; index++) {
+  t.is(cursorIndex(rack, rows), rows.length - 1)
+  const count = rowKnobs(rack.state, rows.at(-1)!).length
+  for (let index = 0; index < count - 1; index++) {
     rack = applyAction(rack, rows, { type: 'knob', step: 1 })
   }
 
-  t.is(rack.knob, rowKnobs(rack.state, rows.at(-1)!).length - 1)
+  t.is(rack.knob, count - 1)
+  rack = applyAction(rack, rows, { type: 'knob', step: 1 })
+  t.is(rack.knob, 0)
+  rack = applyAction(rack, rows, { type: 'knob', step: -1 })
+  t.is(rack.knob, count - 1)
+})
+
+test('an app joining or leaving above the cursor leaves it on its row', (t) => {
+  // On bass, then drums leaves and keys joins in front.
+  let rack = rackOn(1)
+  rack = applyAction(rack, rows, { type: 'knob', step: 1 })
+  const later = rackRows(['keys', 'bass'])
+  t.is(later[cursorIndex(rack, later)]!.kind, 'strip')
+  t.is(rowKey(later[cursorIndex(rack, later)]!), 'strip:bass')
+  // A turn goes to bass's Echo send, not to whichever app is first now.
+  const turned = applyAction(rack, later, {
+    type: 'turn',
+    steps: 1,
+    big: false,
+  })
+  t.true(
+    stripOf(turned.state, 'bass').sendB > stripOf(rack.state, 'bass').sendB
+  )
+  t.is(stripOf(turned.state, 'keys').sendB, stripOf(rack.state, 'keys').sendB)
+})
+
+test('when the cursor’s app leaves, it lands on the row that took its place', (t) => {
+  const rack = rackOn(0)
+  const later = rackRows(['bass'])
+  const settled = settleCursor(rack, later)
+  t.is(settled.row, 'strip:bass')
+  t.is(cursorIndex(settled, later), 0)
+})
+
+test('a bus’s knobs come a page at a time, and every setting is there', (t) => {
+  const state = initialState('Wash')
+  const knobs = rowKnobs(state, { kind: 'bus', bus: 'space' })
+  t.true(knobs.length > 4)
+  t.deepEqual(knobPage(0, knobs.length), {
+    page: 0,
+    pages: Math.ceil(knobs.length / 4),
+    first: 0,
+  })
+  t.is(knobPage(4, knobs.length).page, 1)
+  t.is(knobPage(4, knobs.length).first, 4)
+})
+
+test('Ctrl+Y brings back', (t) => {
+  t.deepEqual(actionFor('y', { ctrl: true }), { type: 'bringBack' })
 })
 
 test('Tab and Shift+Tab pick the next and previous knob', (t) => {
@@ -79,24 +148,24 @@ test('M mutes, and Space is unbound', (t) => {
 })
 
 test('M mutes an app and bypasses a bus', (t) => {
-  const muted = applyAction({ state: initialState(), row: 1, knob: 0 }, rows, {
+  const muted = applyAction(rackOn(1, initialState()), rows, {
     type: 'toggle',
   })
   t.true(stripOf(muted.state, 'bass').muted)
-  const bypassed = applyAction(
-    { state: initialState(), row: 3, knob: 0 },
-    rows,
-    { type: 'toggle' }
-  )
+  t.false(muted.state.edited, 'a mute is not an edit to the look')
+  const bypassed = applyAction(rackOn(3, initialState()), rows, {
+    type: 'toggle',
+  })
   t.true(bypassed.state.bypass.echo)
+  t.true(bypassed.state.edited)
 })
 
 test('R puts the look back as it was', (t) => {
-  const edited = applyAction(
-    { state: initialState('Dub'), row: 2, knob: 0 },
-    rows,
-    { type: 'turn', steps: -10, big: true }
-  )
+  const edited = applyAction(rackOn(2), rows, {
+    type: 'turn',
+    steps: -10,
+    big: true,
+  })
   t.true(edited.state.edited)
   const reset = applyAction(edited, rows, { type: 'reset' })
   t.false(reset.state.edited)
@@ -104,13 +173,19 @@ test('R puts the look back as it was', (t) => {
 })
 
 test('R keeps muted apps muted', (t) => {
-  const muted = applyAction(
-    { state: initialState('Dub'), row: 0, knob: 0 },
-    rows,
-    {
-      type: 'toggle',
-    }
-  )
+  const muted = applyAction(rackOn(0), rows, { type: 'toggle' })
   const reset = applyAction(muted, rows, { type: 'reset' })
   t.true(stripOf(reset.state, 'drums').muted)
+})
+
+test('a knob already at its end isn’t an edit', (t) => {
+  const state = withStrip(initialState('Dub'), 'drums', { sendA: 1 })
+  const saved = { ...state, edited: false }
+  const turned = applyAction(rackOn(0, saved), rows, {
+    type: 'turn',
+    steps: 3,
+    big: true,
+  })
+  t.is(turned.state, saved)
+  t.false(turned.state.edited)
 })

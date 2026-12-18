@@ -5,35 +5,47 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { render } from 'ink'
+import { Autosaver } from '@gfargo/tsoundkit/autosave'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
+import { launchProblem } from '@gfargo/tsoundkit/launch'
+import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import {
   latencyProblem,
   loadSettings,
+  oneOfCheck,
   settingsPath,
   SHARED_SETTING_CHECKS,
   SHARED_SETTINGS,
 } from '@gfargo/tsoundkit/settings'
+import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import {
+  detectTheme,
+  setTheme,
+  THEME_SETTINGS,
+  type ThemeSetting,
+} from '@gfargo/tsoundkit/theme'
 import meow from 'meow'
 import React from 'react'
 import { runDemo } from './demo.js'
 import { startEngine } from './engine/client.js'
-import type { FromEngine } from './engine/engine.js'
+import { answers, socketPathProblem } from './engine/hub.js'
 import {
   clampTempo,
   findLook,
   type FxState,
   fromLook,
   initialState,
-  loadState,
-  saveState,
+  loadStateFile,
+  serializeState,
   statePath,
   stripOf,
 } from './engine/state.js'
-import { FLAGS } from './flags.js'
+import { FLAGS, LAUNCH } from './flags.js'
+import { fxAddress } from './link/protocol.js'
 import { outputNameProblem } from './output.js'
 import { renderFile } from './render.js'
-import App, { type EngineLink } from './ui/app.js'
+import App, { type AppEvent, type EngineLink } from './ui/app.js'
 import { HELP_SECTIONS } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
@@ -68,13 +80,16 @@ const cli = meow(
     the Echo delay, the master chain and every app's sends at once.
 
   Settings
-    Defaults for --output, --stream and --latency can be kept in
+    Defaults for --output, --stream and --latency, and "theme" (auto, dark
+    or light), can be kept in
     ${settingsPath('tfx')}
     as JSON, e.g. {"output": "sox"}. The sound you leave tFx on is kept in
     ${statePath()}.
 
   Colors
-    Set NO_COLOR to draw without colors. The cursor is then underlined.
+    tFx picks dark or light colors from the terminal's background; set
+    "theme" to choose. Set NO_COLOR to draw without colors. The cursor is
+    then underlined.
 ${HELP_SECTIONS.map(
   ([title, keys]) =>
     `\n  Keys: ${title.toLowerCase()}\n${keys
@@ -113,10 +128,24 @@ if (look === undefined && cli.flags.look !== undefined) {
   )
 }
 
+// Checked after the flags, so a mistyped flag in a script is named as such
+// rather than as a missing terminal.
+const launch = launchProblem({
+  ...LAUNCH,
+  words: process.argv.slice(2),
+  stdinIsTerminal: process.stdin.isTTY === true,
+  stdoutIsTerminal: process.stdout.isTTY === true,
+})
+if (launch !== undefined) {
+  fail(launch)
+}
+
 const { values: settings, problems: settingsProblems } = loadSettings(
   settingsPath('tfx'),
-  SHARED_SETTINGS,
-  { checks: SHARED_SETTING_CHECKS }
+  { ...SHARED_SETTINGS, theme: 'string' } as const,
+  {
+    checks: { ...SHARED_SETTING_CHECKS, theme: oneOfCheck(THEME_SETTINGS) },
+  }
 )
 const outputOptions = {
   prefer: cli.flags.output ?? settings.output,
@@ -132,8 +161,9 @@ const FLAG_FOR = {
 } as const
 
 const stateFile = statePath()
-const startState = (): FxState => {
-  let state = loadState(stateFile, initialState())
+const startState = (): { state: FxState; problem?: string } => {
+  const loaded = loadStateFile(stateFile, initialState())
+  let { state } = loaded
   if (look !== undefined) {
     state = fromLook(look, state)
   }
@@ -142,7 +172,9 @@ const startState = (): FxState => {
     state = { ...state, tempo: clampTempo(cli.flags.tempo) }
   }
 
-  return state
+  return loaded.problem === undefined
+    ? { state }
+    : { state, problem: loaded.problem }
 }
 
 const [command, ...words] = cli.input
@@ -162,7 +194,7 @@ const renderCommand = () => {
     fail('Usage: tfx render <in.wav> [out.wav] [--look <name>]')
   }
 
-  const state = startState()
+  const { state } = startState()
   const output =
     given ??
     `${path.basename(input!, path.extname(input!))}-${state.look.toLowerCase()}.wav`
@@ -199,13 +231,15 @@ const renderCommand = () => {
     )
   }
 
-  console.log(`Wrote ${output} through the ${state.look} look`)
+  console.log(
+    `Wrote ${output} through the ${state.look} look${state.edited ? ', as you changed it' : ''}`
+  )
 }
 
 const demoCommand = async () => {
   const demo = await runDemo({
     ...outputOptions,
-    tempo: startState().tempo,
+    tempo: startState().state.tempo,
     sync: true,
   })
   if (demo.problems.length > 0 && demo.output.noPlayer) {
@@ -216,32 +250,139 @@ const demoCommand = async () => {
     console.error(demo.syncProblem)
   }
 
-  console.log(
-    `The demo band is playing (sound: ${demo.output.name}). It sends to tFx when one is open, and joins the shared beat. Ctrl+C stops it.`
-  )
-  const stop = () => {
-    demo.close()
-    setTimeout(() => process.exit(0), 150)
+  // Started by tFx --demo, the band has no terminal of its own to talk to.
+  if (process.send === undefined) {
+    console.log(
+      `The demo band is playing (sound: ${demo.output.name}). It sends to tFx when one is open, and joins the shared beat. Ctrl+C stops it.`
+    )
   }
 
-  process.once('SIGINT', stop)
-  process.once('SIGTERM', stop)
-  process.once('SIGHUP', stop)
+  let stopping = false
+  const stop = (code: number) => () => {
+    if (stopping) {
+      process.exit(code)
+    }
+
+    stopping = true
+    demo.close()
+    setTimeout(() => process.exit(code), 150)
+  }
+
+  for (const [signal, code] of [
+    ['SIGINT', 130],
+    ['SIGQUIT', 131],
+    ['SIGTERM', 143],
+    ['SIGHUP', 129],
+  ] as const) {
+    process.on(signal, stop(code))
+  }
+
+  // Started by tFx --demo: stop when that tFx goes, however it goes, even
+  // when it had no chance to stop the band itself.
+  process.on('disconnect', stop(0))
   // The player keeps the process alive until a signal stops it.
 }
 
+/**
+The demo band as its own process, as an app would be. It stops when tFx
+does: on quit, on a signal, on a crash (the IPC channel closes), and while
+tFx is suspended it is paused too.
+*/
+const startBand = (
+  tempo: number,
+  onStopped: (reason: string) => void
+): {
+  pause(paused: boolean): void
+  stop(): void
+} => {
+  const bin = fileURLToPath(new URL('bin.js', import.meta.url))
+  const passed = Object.entries(outputOptions).flatMap(([name, value]) =>
+    value === undefined
+      ? []
+      : [`--${FLAG_FOR[name as keyof typeof outputOptions]}`, String(value)]
+  )
+  const band: ChildProcess = spawn(
+    process.execPath,
+    [bin, 'demo', '--tempo', String(tempo), ...passed],
+    { stdio: ['ignore', 'ignore', 'pipe', 'ipc'] }
+  )
+  let errors = ''
+  band.stderr?.setEncoding('utf8')
+  band.stderr?.on('data', (chunk: string) => {
+    errors = (errors + chunk).slice(-2000)
+  })
+  let stopping = false
+  band.on('error', (error) => {
+    if (!stopping) {
+      onStopped(`The demo band couldn't start: ${error.message}`)
+    }
+  })
+  band.on('exit', (code, signal) => {
+    if (stopping) {
+      return
+    }
+
+    const last = errors.trim().split('\n').at(-1) ?? ''
+    onStopped(
+      `The demo band stopped (${signal ?? `exit ${code}`})${last === '' ? '' : `: ${last}`}`
+    )
+  })
+  // Its sound problems are said on its stderr; only an exit matters here.
+  band.unref()
+  band.channel?.unref()
+  return {
+    pause(paused) {
+      if (!stopping && band.exitCode === null) {
+        band.kill(paused ? 'SIGSTOP' : 'SIGCONT')
+      }
+    },
+    stop() {
+      if (stopping) {
+        return
+      }
+
+      stopping = true
+      if (band.exitCode === null) {
+        // A stopped band can't act on SIGTERM until it goes on again.
+        band.kill('SIGCONT')
+        band.kill('SIGTERM')
+      }
+
+      if (band.connected) {
+        band.disconnect()
+      }
+    },
+  }
+}
+
 const hubCommand = async () => {
-  const initial = startState()
-  const listeners = new Set<(message: FromEngine) => void>()
+  const { state: initial, problem: stateProblem } = startState()
+  // A second tFx would fight the first for the socket and the state file,
+  // so it stops before taking over the screen.
+  const address = fxAddress()
+  const pathProblem = socketPathProblem(address)
+  if (pathProblem !== undefined) {
+    fail(pathProblem)
+  }
+
+  if (await answers(address)) {
+    fail('tFx is already running in another terminal')
+  }
+
+  setTheme(await detectTheme({ setting: settings.theme as ThemeSetting }))
+
+  const listeners = new Set<(message: AppEvent) => void>()
+  const tell = (message: AppEvent) => {
+    for (const listener of listeners) {
+      listener(message)
+    }
+  }
+
   // The demo band joins the shared beat, so tFx joins it too.
   const sync = cli.flags.sync || cli.flags.demo
   const engine = startEngine(
-    { ...outputOptions, state: initial, sync },
-    (message) => {
-      for (const listener of listeners) {
-        listener(message)
-      }
-    }
+    { ...outputOptions, state: initial, sync, address },
+    tell
   )
 
   const link: EngineLink = {
@@ -256,40 +397,32 @@ const hubCommand = async () => {
     },
   }
 
-  // The demo band runs as its own process, as an app would.
-  let band: ChildProcess | undefined
-  if (cli.flags.demo) {
-    const bin = fileURLToPath(new URL('bin.js', import.meta.url))
-    const passed = Object.entries(outputOptions).flatMap(([name, value]) =>
-      value === undefined
-        ? []
-        : [`--${FLAG_FOR[name as keyof typeof outputOptions]}`, String(value)]
-    )
-    band = spawn(
-      process.execPath,
-      [bin, 'demo', '--tempo', String(initial.tempo), ...passed],
-      { stdio: 'ignore' }
-    )
-  }
+  const band = cli.flags.demo
+    ? startBand(initial.tempo, (reason) => {
+        tell({ type: 'demoStopped', reason })
+      })
+    : undefined
 
+  const board = new MessageBoard()
   let latest = initial
-  let saveTimer: NodeJS.Timeout | undefined
-  let saveProblem: string | undefined
-  const save = () => {
-    clearTimeout(saveTimer)
-    saveTimer = undefined
-    try {
-      saveState(stateFile, latest)
-      saveProblem = undefined
-    } catch (error) {
-      saveProblem = `Couldn't save to ${stateFile}: ${(error as Error).message}`
-    }
-  }
+  const saver = new Autosaver({
+    file: stateFile,
+    content: () => serializeState(latest),
+    saved: stateProblem === undefined ? serializeState(initial) : undefined,
+    onError(error) {
+      board.problem(`Couldn't save to ${stateFile}: ${error.message}`, {
+        id: 'save',
+        short: "Couldn't save the sound",
+      })
+    },
+    onSave() {
+      board.resolve('save')
+    },
+  })
 
   const onState = (state: FxState) => {
     latest = state
-    clearTimeout(saveTimer)
-    saveTimer = setTimeout(save, 1000)
+    saver.change()
   }
 
   // Ink asks the terminal about key-release support as soon as it starts;
@@ -298,37 +431,51 @@ const hubCommand = async () => {
     process.stdin.setRawMode(true)
   }
 
-  const app = render(
-    <App
-      initial={initial}
-      engine={link}
-      notice={
-        settingsProblems.length > 0
-          ? `Settings: ${settingsProblems.join('; ')}`
-          : undefined
+  const problems = [
+    ...(settingsProblems.length > 0
+      ? [`Settings: ${settingsProblems.join('; ')}`]
+      : []),
+    ...(stateProblem === undefined ? [] : [stateProblem]),
+  ]
+
+  let app: ReturnType<typeof render> | undefined
+  try {
+    app = render(
+      <App
+        initial={initial}
+        engine={link}
+        problems={problems}
+        messages={board}
+        sync={sync}
+        demo={cli.flags.demo}
+        onState={onState}
+        onSuspend={(suspended) => {
+          band?.pause(suspended)
+        }}
+      />,
+      {
+        alternateScreen: true,
+        exitOnCtrlC: false,
+        incrementalRendering: true,
       }
-      sync={sync}
-      demo={cli.flags.demo}
-      onState={onState}
-    />,
-    {
-      alternateScreen: true,
-      exitOnCtrlC: false,
-      incrementalRendering: true,
-    }
-  )
-
-  const shutDown = async (): Promise<boolean> => {
-    band?.kill('SIGTERM')
-    if (saveTimer !== undefined) {
-      save()
-    }
-
+    )
+  } catch (error) {
+    band?.stop()
     await engine.close()
+    throw error
+  }
 
-    if (saveProblem !== undefined) {
+  await runUntilExit(app, async () => {
+    band?.stop()
+    try {
+      saver.close()
+    } finally {
+      await engine.close()
+    }
+
+    if (saver.problem !== undefined) {
       try {
-        console.error(saveProblem)
+        console.error(`Couldn't save to ${stateFile}: ${saver.problem.message}`)
       } catch {
         // The terminal may already be gone.
       }
@@ -337,22 +484,7 @@ const hubCommand = async () => {
     }
 
     return true
-  }
-
-  for (const [signal, code] of [
-    ['SIGHUP', 129],
-    ['SIGTERM', 143],
-  ] as const) {
-    process.once(signal, () => {
-      app.unmount()
-      void shutDown().then((saved) => {
-        process.exit(saved ? code : 1)
-      })
-    })
-  }
-
-  await app.waitUntilExit()
-  process.exit((await shutDown()) ? 0 : 1)
+  })
 }
 
 switch (command) {

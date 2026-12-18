@@ -26,6 +26,11 @@ test('keys become actions', (t) => {
   t.deepEqual(actionFor('+', {}), { type: 'tempo', step: 5 })
 })
 
+test('R puts the look back, upper or lower case', (t) => {
+  t.deepEqual(actionFor('r', {}), { type: 'reset' })
+  t.deepEqual(actionFor('R', { shift: true }), { type: 'reset' })
+})
+
 test('turning a send changes only that app', (t) => {
   const start = { state: initialState('Dub'), row: 0, knob: 0 }
   const turned = applyAction(start, rows, {

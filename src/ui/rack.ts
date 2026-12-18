@@ -201,7 +201,9 @@ export const actionFor = (input: string, key: Pressed): Action | undefined => {
       return { type: 'toggle' }
     }
 
-    case 'r': {
+    // Shift+R and Caps Lock give R, which the help and readme show.
+    case 'r':
+    case 'R': {
       return { type: 'reset' }
     }
 

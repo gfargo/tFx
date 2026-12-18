@@ -9,7 +9,7 @@ One effects hub for your terminal music apps, built with TypeScript, React and [
 
 Run tFx next to tBand, tBass, tDrums, tPiano, tSynth or tSampler, and they share one reverb, one echo and one master chain. Each app sends as much of its sound as you like to each effect, and a look changes the whole room at once, from a small room to dub echoes to a stadium.
 
-![tFx playing a demo band through the Dub look: the echo's feedback turned up, then on to the Lo-fi and Wash looks](media/tfx-demo.gif)
+![tFx playing a demo band through the Dub look: the Master bus's low EQ turned up, then on to the Lo-fi and Wash looks](media/tfx-demo.gif)
 
 - **Two shared effects**: Space, a reverb, and Echo, a delay that follows the tempo, each with its own return level
 - **A master chain** over everything tFx plays, with a limiter at the end so nothing clips
@@ -41,13 +41,13 @@ For the best sound, install [SoX](https://sourceforge.net/projects/sox/) (`brew 
 
 tFx opens on the Rack. The top table has a row for each app sending to it: how loud it comes in, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. A bus the cursor is on shows its knobs underneath. When more apps send than the window has rows for, the list scrolls with the cursor and the heading says how many more there are (`+3 more`).
 
-![The Rack with three apps sending, and the drums' sends open underneath](media/tfx-rack.svg)
+![The Rack with three apps sending in the Dub look: Tab has moved the highlight to the keys' Space send, set to 27%](media/tfx-rack.svg)
 
 `↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its two sends, right in its row: `Tab` moves the highlight between its Space and Echo percentages. For Space and Echo, they're the return level and then every setting of the effects on the bus, the main ones first, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix. A bus shows four knobs at a time; `Tab` goes on to the next page (`1/2` beside the bus's name) and round to the first again.
 
 The cursor stays on its row as apps join and leave, so `←` `→` never turn another app's send by surprise. The Master row says `clip` for a moment when the mix hits the limiter.
 
-![The Echo bus picked in the Wash look: its return, time, feedback and wobble](media/tfx-echo.svg)
+![The Master bus picked in the Wash look, with its compressor knobs (threshold, ratio, attack and release) under the buses](media/tfx-echo.svg)
 
 The LAG column is empty while the effects play right on the dry sound, and says how many milliseconds behind they run (`+14 ms`) when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, and marks it `late` for a few seconds when a block misses.
 
@@ -74,7 +74,7 @@ Messages show on the line under the looks. A notice, such as what a look key rep
 
 With no apps sending, the Rack says so, and the buses are there to set up before the band arrives:
 
-![The Rack with no apps sending yet, on the Room look](media/tfx-empty.svg)
+![The Rack with no apps sending yet, on the Room look, with the Space bus's knobs open](media/tfx-empty.svg)
 
 Press `?` at any time for every key. tFx needs at least 56×18; anything smaller shows a note asking for more room while the effects keep playing, and only `Ctrl+C`, `Ctrl+Z` and `Esc` act until the window grows.
 

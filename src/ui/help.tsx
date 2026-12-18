@@ -1,18 +1,14 @@
-import { useInput } from 'ink'
-import React, { useState } from 'react'
-import {
-  HelpScreen,
-  helpPageStep,
-  layoutHelp,
-  type HelpLayout,
-  type HelpPageKeys,
-} from '@gfargo/tsoundkit/ink'
+import React from 'react'
+import { LOOKS } from '@gfargo/tsoundkit/fx'
+import { HelpScreen, layoutHelp, type HelpLayout } from '@gfargo/tsoundkit/ink'
+import { helpRows } from '@gfargo/tsoundkit/keymap'
+import { FX_KEYS } from '../keys.js'
 import { COLORS } from './theme.js'
 
 /**
-Every key, grouped. The `--help` text lists them too. Tempo, tap, help,
-Esc, Ctrl+Z and Ctrl+C are on the same keys as in tBass, tDrums, tPiano
-and tBand.
+Every key, grouped. The `--help` text lists them too. The App group's keys
+and words come from tSoundKit's shared map, so tempo, tap, help, Esc,
+Ctrl+Y, Ctrl+Z and Ctrl+C read the same as in the other apps.
 */
 export const HELP_SECTIONS: ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -24,50 +20,60 @@ export const HELP_SECTIONS: ReadonlyArray<
       ['Tab  Shift+Tab', 'next / previous knob'],
       ['← →  [ ]', 'turn the knob down / up'],
       ['Shift+← →  { }', 'turn it further'],
-      ['M', 'mute an app / bypass a bus'],
+      ['M', "mute an app's sends / bypass a bus"],
     ],
   ],
   [
     'Looks',
     [
       [', .', 'previous / next look'],
-      ['1–7', 'jump to a look'],
+      [`1–${LOOKS.length}`, 'jump to a look'],
       ['R', 'put the look back (muted apps stay muted)'],
     ],
   ],
   [
     'App',
-    [
-      ['- =', 'tempo (Shift: ±5)'],
-      ['0', 'tap the tempo'],
-      ['Esc', 'silence the echoes and reverb tails'],
-      ['? /', 'this help'],
-      ['Ctrl+Z', 'suspend to the shell'],
-      ['Ctrl+C', 'quit'],
-    ],
+    helpRows(FX_KEYS).map(({ keys, label }) => [
+      keys,
+      label.charAt(0).toLowerCase() + label.slice(1),
+    ]),
   ],
 ]
 
 export const HELP_NOTES = [
-  'Each app plays its own dry sound and sends a copy here; tFx plays the reverb and echo back in time with it.',
-  'A look sets all three buses and every send at once. Turning a knob marks the look as edited, and R puts the look back, leaving muted apps muted.',
-  'The echo follows the tempo: - = here, or the shared tempo with --sync.',
+  'Each app plays its own dry sound and sends a copy; tFx plays the reverb and echo in time with it.',
+  'A changed look shows *. R puts it back (mutes stay); Ctrl+Y brings back a look a key replaced.',
+  "LAG: how far behind the dry sound an app's effects play.",
+  'The echo follows the tempo: - = here, or the shared one with --sync.',
+]
+
+/**
+The help's notes: the fixed ones, how sync stands, and the problems still
+standing, so one that scrolled by can be found again.
+*/
+export const helpNotes = ({
+  syncText,
+  problems = [],
+}: {
+  syncText?: string | undefined
+  problems?: readonly string[]
+}): string[] => [
+  ...HELP_NOTES,
+  ...(syncText === undefined
+    ? []
+    : [`${syncText}; the echo follows the shared tempo.`]),
+  ...problems,
 ]
 
 export type HelpProps = {
   readonly width: number
   readonly height: number
-  readonly syncText?: string
+  readonly notes?: readonly string[]
+  /**
+  The page to show. The app turns the pages, with ↑ ↓ and Page Up/Down.
+  */
+  readonly page?: number
 }
-
-/**
-The keys the help's page line names: Page Up and Page Down, not the ↑ ↓
-that pick the row in the Rack.
-*/
-export const HELP_PAGE_KEYS: HelpPageKeys = ['PgUp', 'PgDn']
-
-const notesFor = (syncText: string | undefined): string[] =>
-  syncText === undefined ? HELP_NOTES : [...HELP_NOTES, syncText]
 
 /**
 How the help is laid out in this much room: its columns and pages.
@@ -75,39 +81,28 @@ How the help is laid out in this much room: its columns and pages.
 export const helpLayout = ({
   width,
   height,
-  syncText,
-}: HelpProps): HelpLayout =>
-  layoutHelp(HELP_SECTIONS, { width, height, notes: notesFor(syncText) })
+  notes = HELP_NOTES,
+}: Omit<HelpProps, 'page'>): HelpLayout =>
+  layoutHelp(HELP_SECTIONS, { width, height, notes })
 
 /**
-Every key, on as many pages as the height needs. Only Page Up and Page Down
-turn the pages, as in the other apps.
+Every key, on as many pages as the height needs.
 */
-export default function Help(props: HelpProps) {
-  const { width, height, syncText } = props
-  const pages = helpLayout(props).pages.length
-  const [page, setPage] = useState(0)
-  useInput(
-    (_input, key) => {
-      const step = key.pageUp || key.pageDown ? helpPageStep(key) : 0
-      if (step !== 0) {
-        setPage((previous) =>
-          Math.max(0, Math.min(pages - 1, Math.min(previous, pages - 1) + step))
-        )
-      }
-    },
-    { isActive: pages > 1 }
-  )
-
+export default function Help({
+  width,
+  height,
+  notes = HELP_NOTES,
+  page = 0,
+}: HelpProps) {
   return (
     <HelpScreen
       sections={HELP_SECTIONS}
       width={width}
       height={height}
-      notes={notesFor(syncText)}
+      notes={notes}
       keyColor={COLORS.brand}
       page={page}
-      pageKeys={HELP_PAGE_KEYS}
+      isActive={false}
     />
   )
 }

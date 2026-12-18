@@ -1,3 +1,4 @@
+import { Buffer } from 'node:buffer'
 import fs from 'node:fs'
 import net from 'node:net'
 import process from 'node:process'
@@ -70,10 +71,38 @@ export const freeStripName = (
 }
 
 /**
+The longest path a local socket can have, in bytes: the kernel's limit
+less the closing zero byte.
+*/
+export const maxSocketPath = (
+  platform: NodeJS.Platform = process.platform
+): number => (platform === 'linux' || platform === 'android' ? 107 : 103)
+
+/**
+Why tFx can't listen at `address` because the path is too long for a
+socket, or undefined when it's fine. The path comes from `XDG_RUNTIME_DIR`
+or the temporary folder, so the message says which to shorten.
+*/
+export const socketPathProblem = (
+  address: string,
+  platform: NodeJS.Platform = process.platform
+): string | undefined => {
+  if (platform === 'win32') {
+    return undefined
+  }
+
+  const bytes = Buffer.byteLength(address)
+  const most = maxSocketPath(platform)
+  return bytes <= most
+    ? undefined
+    : `tFx can't open its socket at ${address}: the path is ${bytes} bytes long, and a socket's can be at most ${most}. Set XDG_RUNTIME_DIR (or TMPDIR) to a shorter folder and start tFx again`
+}
+
+/**
 Whether another tFx is answering at the address. A socket left behind by
 one that crashed doesn't answer.
 */
-const answers = async (address: string): Promise<boolean> =>
+export const answers = async (address: string): Promise<boolean> =>
   new Promise((resolve) => {
     const socket = net.createConnection(address)
     const done = (value: boolean) => {
@@ -116,6 +145,11 @@ export class Hub {
   there.
   */
   async listen(): Promise<void> {
+    const tooLong = socketPathProblem(this.address)
+    if (tooLong !== undefined) {
+      throw new Error(tooLong)
+    }
+
     if (process.platform !== 'win32' && fs.existsSync(this.address)) {
       const stats = fs.lstatSync(this.address)
       const uid = process.getuid?.()

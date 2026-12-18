@@ -122,17 +122,30 @@ export const stripOf = (state: FxState, name: string): Strip =>
     muted: false,
   }
 
+/**
+A strip with some of its settings changed. A send that moves marks the look
+edited; a mute doesn't, since a mute is a mixing choice apart from the look
+(R keeps it). Nothing that stays as it was, such as a knob already at its
+end, counts as an edit.
+*/
 export const withStrip = (
   state: FxState,
   name: string,
   change: Partial<Strip>
 ): FxState => {
-  const strip = { ...stripOf(state, name), ...change }
+  const before = stripOf(state, name)
+  const strip = { ...before, ...change }
   strip.sendA = clamp01(strip.sendA)
   strip.sendB = clamp01(strip.sendB)
+  const sendsMoved =
+    strip.sendA !== before.sendA || strip.sendB !== before.sendB
+  if (!sendsMoved && strip.muted === before.muted) {
+    return state
+  }
+
   return {
     ...state,
-    edited: true,
+    edited: state.edited || sendsMoved,
     strips: { ...state.strips, [name]: strip },
   }
 }
@@ -158,6 +171,10 @@ export type BusKnob =
       label: string
     }
 
+/**
+The settings each effect shows first, in this order. The rest of its
+settings follow, so every one can be reached.
+*/
 const PREFERRED: Record<string, readonly string[]> = {
   reverb: ['size', 'decay', 'tone', 'predelay'],
   delay: ['sync', 'feedback', 'wobble', 'tone'],
@@ -172,6 +189,9 @@ const PREFERRED: Record<string, readonly string[]> = {
 const LABELS: Record<string, string> = {
   predelay: 'pre-delay',
   sync: 'time',
+  // The delay's own time, used when it isn't set in beats.
+  time: 'time in ms',
+  pingpong: 'ping-pong',
   feedback: 'feedback',
   threshold: 'threshold',
   resonance: 'resonance',
@@ -179,27 +199,32 @@ const LABELS: Record<string, string> = {
 }
 
 /**
-The knobs on a bus's row: its return level, then the main settings of the
-effects on it, at most `limit` in all.
+The knobs on a bus's row: its return level, then every setting of each
+effect on it, the main ones first. `limit` keeps only the first few.
 */
 export const busKnobs = (
   state: FxState,
   bus: BusName,
-  limit = 4
+  limit = Infinity
 ): BusKnob[] => {
   const knobs: BusKnob[] =
     bus === 'master' ? [] : [{ kind: 'return', bus, label: 'return' }]
   const spec = state[bus]
   for (const [slot, { effect }] of spec.slots.entries()) {
-    for (const key of PREFERRED[effect] ?? []) {
-      const param = EFFECT_PARAMS[effect].find((each) => each.key === key)
-      if (param && knobs.length < limit) {
+    const params = EFFECT_PARAMS[effect]
+    const first = PREFERRED[effect] ?? []
+    const ordered = [
+      ...first.flatMap((key) => params.filter((each) => each.key === key)),
+      ...params.filter((each) => !first.includes(each.key)),
+    ]
+    for (const param of ordered) {
+      if (knobs.length < limit) {
         knobs.push({
           kind: 'param',
           bus,
           slot,
           param,
-          label: LABELS[key] ?? param.label,
+          label: LABELS[param.key] ?? param.label,
         })
       }
     }
@@ -225,7 +250,7 @@ export const withParam = (
 ): FxState => {
   const spec = copy(state[bus])
   const target = spec.slots[slot]
-  if (!target) {
+  if (!target || target.params?.[key] === value) {
     return state
   }
 
@@ -245,34 +270,36 @@ export const turnKnob = (
   big = false
 ): FxState => {
   if (knob.kind === 'return') {
-    return {
-      ...state,
-      edited: true,
-      returns: {
-        ...state.returns,
-        [knob.bus]: clamp01(
-          state.returns[knob.bus] + steps * (big ? 0.1 : 0.02)
-        ),
-      },
-    }
+    const value = clamp01(state.returns[knob.bus] + steps * (big ? 0.1 : 0.02))
+    return value === state.returns[knob.bus]
+      ? state
+      : {
+          ...state,
+          edited: true,
+          returns: { ...state.returns, [knob.bus]: value },
+        }
   }
 
   const { param, bus, slot } = knob
   const current = paramValue(state, bus, slot, param)
+  let next: FxValue
   if (param.kind === 'choice') {
     const index = Math.max(0, param.choices.indexOf(String(current)))
-    const next = Math.min(
-      param.choices.length - 1,
-      Math.max(0, index + Math.sign(steps))
-    )
-    return withParam(state, { bus, slot, key: param.key }, param.choices[next]!)
+    next =
+      param.choices[
+        Math.min(
+          param.choices.length - 1,
+          Math.max(0, index + Math.sign(steps))
+        )
+      ]!
+  } else {
+    next = stepParam(param, current, steps, big)
   }
 
-  return withParam(
-    state,
-    { bus, slot, key: param.key },
-    stepParam(param, current, steps, big)
-  )
+  // A knob already at its end changes nothing, and isn't an edit.
+  return next === current
+    ? state
+    : withParam(state, { bus, slot, key: param.key }, next)
 }
 
 /**
@@ -319,21 +346,49 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 
 /**
-Read saved state, keeping what is usable and starting the rest from the
-look. Anything unreadable gives the starting state.
+Saved state read back, or why it couldn't be: `unreadable` for a file that
+isn't tFx's state, `newer` for one a newer tFx wrote.
 */
-export const parseState = (text: string, fallback: FxState): FxState => {
+export type ReadState =
+  | { state: FxState; problem?: undefined }
+  | { state: FxState; problem: 'unreadable' | 'newer' }
+
+/**
+Read saved state, keeping what is usable and starting the rest from the
+look. Anything unreadable gives the starting state, and says so.
+*/
+export const readState = (text: string, fallback: FxState): ReadState => {
   let raw: unknown
   try {
     raw = JSON.parse(text)
   } catch {
-    return fallback
+    return { state: fallback, problem: 'unreadable' }
   }
 
-  if (!isRecord(raw) || raw['version'] !== STATE_VERSION) {
-    return fallback
+  if (!isRecord(raw) || typeof raw['version'] !== 'number') {
+    return { state: fallback, problem: 'unreadable' }
   }
 
+  if (raw['version'] !== STATE_VERSION) {
+    return {
+      state: fallback,
+      problem: raw['version'] > STATE_VERSION ? 'newer' : 'unreadable',
+    }
+  }
+
+  return { state: stateFrom(raw, fallback) }
+}
+
+/**
+Read saved state as `readState` does, without saying what went wrong.
+*/
+export const parseState = (text: string, fallback: FxState): FxState =>
+  readState(text, fallback).state
+
+const stateFrom = (
+  raw: Record<string, unknown>,
+  fallback: FxState
+): FxState => {
   const look = findLook(typeof raw['look'] === 'string' ? raw['look'] : '')
   const base = look ? fromLook(look, fallback) : fallback
   const returns = isRecord(raw['returns']) ? raw['returns'] : {}
@@ -371,13 +426,52 @@ export const parseState = (text: string, fallback: FxState): FxState => {
   }
 }
 
-export const loadState = (file: string, fallback: FxState): FxState => {
+/**
+The saved state, or `fallback` when there is none. A file that can't be
+read is copied to `state.json.bak` before tFx saves over it, and `problem`
+says so, for the screen.
+*/
+export const loadStateFile = (
+  file: string,
+  fallback: FxState
+): { state: FxState; problem?: string } => {
+  let text: string
   try {
-    return parseState(fs.readFileSync(file, 'utf8'), fallback)
-  } catch {
-    return fallback
+    text = fs.readFileSync(file, 'utf8')
+  } catch (error) {
+    return (error as NodeJS.ErrnoException).code === 'ENOENT'
+      ? { state: fallback }
+      : {
+          state: fallback,
+          problem: `Couldn't read ${file}: ${(error as Error).message}. Started from the ${fallback.look} look`,
+        }
+  }
+
+  const read = readState(text, fallback)
+  if (read.problem === undefined) {
+    return { state: read.state }
+  }
+
+  const backup = `${file}.bak`
+  let kept = `kept it as ${path.basename(backup)}`
+  try {
+    fs.copyFileSync(file, backup)
+  } catch (error) {
+    kept = `couldn't keep a copy: ${(error as Error).message}`
+  }
+
+  const why =
+    read.problem === 'newer'
+      ? 'was saved by a newer tFx'
+      : "isn't a tFx state file tFx can read"
+  return {
+    state: read.state,
+    problem: `${path.basename(file)} ${why}; ${kept} and started from the ${fallback.look} look`,
   }
 }
+
+export const loadState = (file: string, fallback: FxState): FxState =>
+  loadStateFile(file, fallback).state
 
 /**
 Write the state, replacing the file in one step so a crash can't leave

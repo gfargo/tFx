@@ -39,45 +39,54 @@ For the best sound, install [SoX](https://sourceforge.net/projects/sox/) (`brew 
 
 ## The Rack
 
-tFx opens on the Rack. The top table has a row for each app sending to it: how loud it comes in, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. The row the cursor is on shows its knobs underneath.
+tFx opens on the Rack. The top table has a row for each app sending to it: how loud it comes in, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. A bus the cursor is on shows its knobs underneath. When more apps send than the window has rows for, the list scrolls with the cursor and the heading says how many more there are (`+3 more`).
 
 ![The Rack with three apps sending, and the drums' sends open underneath](media/tfx-rack.svg)
 
-`↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its two sends. For Space and Echo, they're the return level and the effect's main settings, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix.
+`↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its two sends, right in its row: `Tab` moves the highlight between its Space and Echo percentages. For Space and Echo, they're the return level and then every setting of the effects on the bus, the main ones first, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix. A bus shows four knobs at a time; `Tab` goes on to the next page (`1/2` beside the bus's name) and round to the first again.
+
+The cursor stays on its row as apps join and leave, so `←` `→` never turn another app's send by surprise. The Master row says `clip` for a moment when the mix hits the limiter.
 
 ![The Echo bus picked in the Wash look: its return, time, feedback and wobble](media/tfx-echo.svg)
 
-The WET column says `in time` when the effects play right on the dry sound, or how many milliseconds behind they run when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, and marks it `late` for a few seconds when a block misses.
+The LAG column is empty while the effects play right on the dry sound, and says how many milliseconds behind they run (`+14 ms`) when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, and marks it `late` for a few seconds when a block misses.
 
-| Keys                           | What they do                                         |
-| ------------------------------ | ---------------------------------------------------- |
-| `↑` `↓`                        | Pick an app or a bus                                 |
-| `Tab` `Shift+Tab`              | Pick the next / previous knob                        |
-| `←` `→` or `[` `]`             | Turn the knob down / up                              |
-| `Shift+←` `Shift+→` or `{` `}` | Turn it further                                      |
-| `M`                            | Mute an app's sends / bypass a bus                   |
-| `,` `.`                        | Previous / next look                                 |
-| `1`–`7`                        | Jump to a look                                       |
-| `R`                            | Put the look back as it was (muted apps stay muted)  |
-| `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                       |
-| `Esc`                          | Silence the echoes and reverb tails, or close help   |
-| `?` (or `/`)                   | Show or hide the help (`PgUp` `PgDn` turn its pages) |
-| `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)           |
-| `Ctrl+C`                       | Quit (the sound you left on is saved)                |
+| Keys                           | What they do                                                    |
+| ------------------------------ | --------------------------------------------------------------- |
+| `↑` `↓`                        | Pick an app or a bus                                            |
+| `Tab` `Shift+Tab`              | Pick the next / previous knob                                   |
+| `←` `→` or `[` `]`             | Turn the knob down / up                                         |
+| `Shift+←` `Shift+→` or `{` `}` | Turn it further                                                 |
+| `M`                            | Mute an app's sends / bypass a bus                              |
+| `,` `.`                        | Previous / next look                                            |
+| `1`–`7`                        | Jump to a look                                                  |
+| `R`                            | Put the look back as it was (muted apps stay muted)             |
+| `Ctrl+Y`                       | Bring back the changed look a key replaced                      |
+| `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                                  |
+| `Esc`                          | Silence the echoes and reverb tails, or close help              |
+| `?` (or `/`)                   | Show or hide the help (`↑` `↓` or `PgUp` `PgDn` turn its pages) |
+| `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)                      |
+| `Ctrl+C`                       | Quit (the sound you left on is saved)                           |
 
-The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `Tab` for the next knob, `←` `→` to turn it, `-` `=` and `0` for the tempo, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`.
+The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `Tab` for the next knob, `←` `→` to turn it, `-` `=` and `0` for the tempo, `Ctrl+Y` to bring back, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`. While the help is open, the keys behind it rest.
+
+Messages show on the line under the looks. A notice, such as what a look key replaced, fades after a few seconds. A problem, such as a player that stopped or a settings file tFx couldn't read, starts with `!` and stays until `Esc`; the help lists the ones still standing.
 
 With no apps sending, the Rack says so, and the buses are there to set up before the band arrives:
 
 ![The Rack with no apps sending yet, on the Room look](media/tfx-empty.svg)
 
-Press `?` at any time for every key. tFx needs at least 56×18; anything smaller shows a note asking for more room while the effects keep playing.
+Press `?` at any time for every key. tFx needs at least 56×18; anything smaller shows a note asking for more room while the effects keep playing, and only `Ctrl+C`, `Ctrl+Z` and `Esc` act until the window grows.
+
+Only one tFx runs at a time: a second one says `tFx is already running in another terminal` and quits before it takes over the screen, without starting another demo band.
 
 ![The tFx help screen](media/tfx-help.svg)
 
 ## Looks
 
-A look sets Space, Echo and Master and every app's sends in one go. Turning any knob marks it `(edited)` in the header, and `R` puts the look back. `R` leaves muted apps muted, so a mute you set stays until you press `M` again. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
+A look sets Space, Echo and Master and every app's sends in one go. Changing a send or a bus marks the look with a star (`Dub*`) in the LOOK line, and `R` puts the look back. A mute isn't a change to the look: `R` leaves muted apps muted, so a mute you set stays until you press `M` again, and a knob already at its end changes nothing. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
+
+A look key or `R` switches at once, even with your changes on the look you leave. The message line says what it replaced (`Wash replaced your changed Dub; Ctrl+Y brings it back`), and `Ctrl+Y` brings your changed look back.
 
 | Look    | What it sounds like                |
 | ------- | ---------------------------------- |
@@ -110,7 +119,7 @@ tfx --demo                 # tFx with a demo band playing through it
 tfx demo --tempo 96        # just the band, for a tFx already running in another terminal
 ```
 
-The band is drums, bass and keys, each sending to tFx as its own app, so you can set their sends apart. With `--demo` it starts at tFx's tempo and stops when tFx quits.
+The band is drums, bass and keys, each sending to tFx as its own app, so you can set their sends apart. With `--demo` it starts at tFx's tempo and stops when tFx does, however tFx ends (a quit, a signal, a closed terminal or a crash). `Ctrl+Z` pauses it with tFx, and `fg` starts both again. If the band stops on its own, the Rack says so and the message line says why.
 
 The band joins the shared beat like any other app (see `--sync`) and follows the tempo when it changes, in tFx or in another app. `tfx --demo` starts tFx's own link too, so the band and the echo share the beat; `tfx demo` on its own joins it for a tFx running in another terminal.
 
@@ -157,6 +166,7 @@ To skip typing the same flags every time, put them in `settings.json` in the sam
 | `output`  | `--output`  | A player name, or `none`                  |
 | `stream`  | `--stream`  | A command that plays raw audio from stdin |
 | `latency` | `--latency` | Output latency in seconds                 |
+| `theme`   |             | `auto` (the default), `dark` or `light`   |
 
 Every key is optional, and a flag typed on the command line wins over the file. tBass, tDrums, tPiano and tBand read the same keys from their own folders.
 
@@ -169,9 +179,11 @@ tdrums --sync   # in one terminal
 tfx --sync      # in another
 ```
 
-A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone. The header says how the link stands, such as `following tdrums`.
+A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone. The header says how the link stands, such as `Sync: following tdrums`, or `Sync: off` when tFx couldn't join.
 
-Set `NO_COLOR` to draw without colors. The cursor is then underlined.
+tFx picks dark or light colors from the terminal's background as it starts; set `theme` in `settings.json` to choose. Set `NO_COLOR` to draw without colors. The cursor is then underlined.
+
+If `state.json` can't be read, or a newer tFx wrote it, tFx keeps a copy as `state.json.bak`, starts from the Dub look and says so on the message line.
 
 ## Sound
 
@@ -180,7 +192,7 @@ tFx streams its audio to one long-running player. It looks for one of these on y
 - `pacat` (PulseAudio and PipeWire) or `aplay` (ALSA) on Linux
 - `play` from SoX, or `ffplay`, anywhere
 
-With none of them, tFx still runs, says so when it starts, and the header says `sound: none`. To use another player, pass a command that reads raw 16-bit little-endian audio from stdin:
+With none of them, tFx still runs, says so when it starts, and the header says `sound: no player`. The header says nothing about the sound while a player works; if the player stops for good, it says `sound: off`. To use another player, pass a command that reads raw 16-bit little-endian audio from stdin:
 
 ```bash
 tfx --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"

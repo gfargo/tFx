@@ -51,7 +51,7 @@
     "react"
   ],
   "dependencies": {
-    "@gfargo/tsoundkit": "^0.21.0",
+    "@gfargo/tsoundkit": "^0.23.0",
     "ink": "^8.0.0",
     "meow": "^14.1.0",
     "react": "^19.3.0"
@@ -70,6 +70,9 @@
     "files": [
       "dist/**/*.test.js"
     ],
-    "timeout": "30s"
+    "timeout": "30s",
+    "environmentVariables": {
+      "NO_COLOR": "1"
+    }
   }
 }

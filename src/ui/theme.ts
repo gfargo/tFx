@@ -1,17 +1,37 @@
+import { color, ink } from '@gfargo/tsoundkit/theme'
+
 /**
-The colours tFx draws with, for a dark background. Each app in the family
-has one colour of its own for its name and keys: tFx's is blue.
+The colours tFx draws with, in the theme picked as it starts (see
+`setTheme`): the terminal colours on a dark background, darker ones that
+read on a light one. Each app in the family has one colour of its own for
+its name and keys: tFx's is blue.
 */
 export const COLORS = {
-  brand: 'blueBright',
-  space: 'cyan',
-  echo: 'magenta',
-  master: 'yellow',
-  meter: 'green',
-  hot: 'yellowBright',
-  clip: 'redBright',
-  muted: 'gray',
-} as const
+  get brand() {
+    return ink('blueBright')
+  },
+  get space() {
+    return ink('cyan')
+  },
+  get echo() {
+    return ink('magenta')
+  },
+  get master() {
+    return ink('yellow')
+  },
+  get meter() {
+    return ink('green')
+  },
+  get hot() {
+    return ink('yellowBright')
+  },
+  get clip() {
+    return color('error')
+  },
+  get muted() {
+    return color('muted')
+  },
+}
 
 /**
 A level as a bar `width` characters wide, in eighths, with dots for the

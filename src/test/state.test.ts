@@ -7,6 +7,7 @@ import {
   busKnobs,
   initialState,
   loadState,
+  loadStateFile,
   lookAt,
   parseState,
   saveState,
@@ -51,6 +52,9 @@ test('turning a knob changes the setting and marks the look edited', (t) => {
 
 test('saved state reads back the same', (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-state-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
   const file = path.join(folder, 'state.json')
   const state = withStrip(initialState('Lo-fi'), 'bass', {
     sendB: 0.6,
@@ -80,4 +84,32 @@ test('a broken or strange file gives the starting state', (t) => {
   t.is(odd.strips['keys']!.sendA, 0)
   t.true(odd.tempo <= 300)
   t.true(serializeState(odd).endsWith('\n'))
+})
+
+test('a file tFx can’t read is kept as .bak, and the problem says so', (t) => {
+  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-state-'))
+  t.teardown(() => {
+    fs.rmSync(folder, { recursive: true, force: true })
+  })
+  const file = path.join(folder, 'state.json')
+  fs.writeFileSync(file, '{broken')
+  const broken = loadStateFile(file, initialState())
+  t.deepEqual(broken.state, initialState())
+  t.regex(broken.problem!, /state\.json .*kept it as state\.json\.bak/v)
+  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), '{broken')
+  fs.writeFileSync(file, '{"version": 99}')
+  t.regex(loadStateFile(file, initialState()).problem!, /newer tFx/v)
+  fs.rmSync(file)
+  t.is(loadStateFile(file, initialState()).problem, undefined)
+})
+
+test('a mute, or a knob already at its end, isn’t an edit (#11)', (t) => {
+  const start = initialState('Dub')
+  const muted = withStrip(start, 'drums', { muted: true })
+  t.true(stripOf(muted, 'drums').muted)
+  t.false(muted.edited)
+  const [returnKnob] = busKnobs(start, 'space')
+  const full = { ...start, returns: { ...start.returns, space: 1 } }
+  t.is(turnKnob(full, returnKnob!, 5), full)
+  t.is(withStrip(start, 'drums', {}), start)
 })

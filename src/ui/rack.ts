@@ -19,8 +19,9 @@ import {
 import { percent } from './theme.js'
 
 /**
-The Rack: one row for each app sending, then one for each bus. The row the
-cursor is on shows its knobs underneath; Tab picks one and ← → turns it.
+The Rack: one row for each app sending, then one for each bus. Tab picks a
+knob on the row the cursor is on and ← → turns it: an app's two sends are
+in its own row, and a bus shows its knobs underneath, a page at a time.
 */
 
 export type Row =
@@ -48,6 +49,26 @@ export type SendKnob = {
 }
 
 export type Knob = SendKnob | BusKnob
+
+/**
+How many of a bus's knobs show under it at once. Tab goes on to the next
+page.
+*/
+export const KNOBS_PER_PAGE = 4
+
+/**
+The page of `perPage` knobs that `knob` is on, and how many pages there are.
+*/
+export const knobPage = (
+  knob: number,
+  count: number,
+  perPage = KNOBS_PER_PAGE
+): { page: number; pages: number; first: number } => {
+  const size = Math.max(1, perPage)
+  const pages = Math.max(1, Math.ceil(count / size))
+  const page = Math.min(pages - 1, Math.floor(Math.max(0, knob) / size))
+  return { page, pages, first: page * size }
+}
 
 export const rowKnobs = (state: FxState, row: Row): Knob[] =>
   row.kind === 'strip'
@@ -102,7 +123,8 @@ export const turn = (
 }
 
 /**
-M on a row: mutes an app's sends, or bypasses a bus.
+M on a row: mutes an app's sends, or bypasses a bus. A mute isn't an edit
+to the look; a bypass is.
 */
 export const toggleRow = (state: FxState, row: Row): FxState =>
   row.kind === 'strip'
@@ -138,6 +160,7 @@ export type Action =
   | { type: 'reset' }
   | { type: 'tempo'; step: number }
   | { type: 'tap' }
+  | { type: 'bringBack' }
   | { type: 'panic' }
   | { type: 'help' }
   | { type: 'suspend' }
@@ -158,6 +181,10 @@ export const actionFor = (input: string, key: Pressed): Action | undefined => {
   if (key.ctrl) {
     if (input === 'c') {
       return { type: 'quit' }
+    }
+
+    if (input === 'y') {
+      return { type: 'bringBack' }
     }
 
     return input === 'z' ? { type: 'suspend' } : undefined
@@ -242,45 +269,107 @@ export const actionFor = (input: string, key: Pressed): Action | undefined => {
   }
 }
 
+/**
+Where the cursor is. It follows its row by `rowKey`, so an app joining or
+leaving above it doesn't move it to another row. `rowIndex` is where that
+row last was, for when it goes: the cursor then lands on the row that took
+its place.
+*/
 export type RackState = {
   state: FxState
-  row: number
+  row: string
+  rowIndex: number
   knob: number
+}
+
+export const startRack = (state: FxState, rows: readonly Row[]): RackState => ({
+  state,
+  row: rows[0] ? rowKey(rows[0]) : '',
+  rowIndex: 0,
+  knob: 0,
+})
+
+/**
+The index of the cursor's row in `rows` as they are now.
+*/
+export const cursorIndex = (rack: RackState, rows: readonly Row[]): number => {
+  const found = rows.findIndex((row) => rowKey(row) === rack.row)
+  return found === -1
+    ? Math.max(0, Math.min(rack.rowIndex, rows.length - 1))
+    : found
+}
+
+/**
+The cursor on the row at `index`.
+*/
+const onRow = (
+  rack: RackState,
+  rows: readonly Row[],
+  index: number
+): RackState => {
+  const row = rows[index]
+  return row ? { ...rack, row: rowKey(row), rowIndex: index } : rack
+}
+
+/**
+The cursor's row and knob, kept on the rows as they are now: where its row
+has gone, the row that took its place.
+*/
+export const settleCursor = (
+  rack: RackState,
+  rows: readonly Row[]
+): RackState => {
+  const index = cursorIndex(rack, rows)
+  const row = rows[index]
+  if (!row) {
+    return rack
+  }
+
+  const key = rowKey(row)
+  const knobs = rowKnobs(rack.state, row).length
+  const knob = Math.max(0, Math.min(rack.knob, knobs - 1))
+  return key === rack.row && index === rack.rowIndex && knob === rack.knob
+    ? rack
+    : { ...rack, row: key, rowIndex: index, knob }
 }
 
 /**
 The Rack after an action that changes the sound or the cursor. Tempo, tap,
-panic, help, suspend and quit are the app's to handle.
+bring back, panic, help, suspend and quit are the app's to handle.
 */
 export const applyAction = (
   rack: RackState,
   rows: readonly Row[],
   action: Action
 ): RackState => {
-  const row = Math.min(rack.row, rows.length - 1)
+  const row = cursorIndex(rack, rows)
   const current = rows[row]
   const knobs = current ? rowKnobs(rack.state, current) : []
+  const knob = Math.max(0, Math.min(rack.knob, knobs.length - 1))
   switch (action.type) {
     case 'row': {
       const next = Math.min(rows.length - 1, Math.max(0, row + action.step))
-      return { ...rack, row: next, knob: 0 }
+      return next === row
+        ? onRow(rack, rows, row)
+        : { ...onRow(rack, rows, next), knob: 0 }
     }
 
+    // Tab goes on round the row's knobs, page after page, and back to the
+    // first.
     case 'knob': {
       return {
-        ...rack,
-        row,
-        knob: Math.min(
-          Math.max(0, knobs.length - 1),
-          Math.max(0, rack.knob + action.step)
-        ),
+        ...onRow(rack, rows, row),
+        knob:
+          knobs.length === 0
+            ? 0
+            : (knob + action.step + knobs.length * 4) % knobs.length,
       }
     }
 
     case 'turn': {
-      const knob = knobs[Math.min(rack.knob, knobs.length - 1)]
-      return knob
-        ? { ...rack, state: turn(rack.state, knob, action.steps, action.big) }
+      const picked = knobs[knob]
+      return picked
+        ? { ...rack, state: turn(rack.state, picked, action.steps, action.big) }
         : rack
     }
 
@@ -311,6 +400,7 @@ export const applyAction = (
     }
 
     case 'tap':
+    case 'bringBack':
     case 'panic':
     case 'help':
     case 'suspend':

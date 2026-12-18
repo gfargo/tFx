@@ -39,6 +39,9 @@ const xoConfig = [
       'no-bitwise': 'off',
       // Shared fakes live next to the tests; they hold no tests of their own.
       'node-test/no-import-test-files': 'off',
+      // Fake terminal streams mirror Node's tty API: isTTY, EventEmitter.
+      '@typescript-eslint/naming-convention': 'off',
+      'unicorn/prefer-event-target': 'off',
     },
   },
 ]

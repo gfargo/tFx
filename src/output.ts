@@ -89,6 +89,13 @@ export class StreamOutput implements AudioOutput {
     }
   }
 
+  /**
+  The player gave up and nothing plays now.
+  */
+  get stopped(): boolean {
+    return this.gaveUp
+  }
+
   close(): void {
     this.stream.close()
   }

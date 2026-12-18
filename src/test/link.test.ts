@@ -11,12 +11,21 @@ import {
   Hub,
   HUB_SAMPLE_RATE,
   sampleRateProblem,
+  socketPathProblem,
 } from '../engine/hub.js'
 import type { AudioBlock } from '../link/protocol.js'
 import { FxSink } from '../link/sink.js'
 
+const folders: string[] = []
+test.after.always(() => {
+  for (const folder of folders) {
+    fs.rmSync(folder, { recursive: true, force: true })
+  }
+})
+
 const address = () => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-link-'))
+  folders.push(folder)
   return path.join(folder, 'tfx.sock')
 }
 
@@ -187,4 +196,16 @@ test('an app at another sample rate is refused with a message', async (t) => {
   t.deepEqual(joined, ['tdrums'])
   fine.close()
   hub.close()
+})
+
+test('a socket path too long to open is named, with what to shorten', (t) => {
+  const long = `/${'x'.repeat(120)}/tfx.sock`
+  t.regex(socketPathProblem(long, 'darwin')!, /at most 103.*XDG_RUNTIME_DIR/v)
+  t.is(socketPathProblem('/run/user/501/tfx.sock', 'darwin'), undefined)
+  t.is(socketPathProblem(long, 'win32'), undefined)
+})
+
+test('a hub won’t start at a path too long for a socket', async (t) => {
+  const hub = new Hub(`/tmp/${'y'.repeat(200)}.sock`, quiet)
+  await t.throwsAsync(hub.listen(), { message: /too long|at most/v })
 })

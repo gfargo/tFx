@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.2.0](https://github.com/gfargo/tFx/compare/v0.1.1...v0.2.0) (2026-12-18)
+
+
+### 🌟 New Features
+
+* consistent keys, demo band on the shared beat, sample-rate check ([#16](https://github.com/gfargo/tFx/issues/16)) ([a5e6c5b](https://github.com/gfargo/tFx/commit/a5e6c5bb05c139c6e8ec6d6b19e4d10922a1b6cc))
+
+
+### 🐞 Bug Fixes
+
+* R puts the look back with Shift or Caps Lock too ([#10](https://github.com/gfargo/tFx/issues/10)) ([d52fe2e](https://github.com/gfargo/tFx/commit/d52fe2ecc57722a0f6fcfe01979ad61199686945))
+
+
+### 📝 Documentation
+
+* a strip is named by its sender, not an app flag ([#8](https://github.com/gfargo/tFx/issues/8)) ([a63d0c4](https://github.com/gfargo/tFx/commit/a63d0c4c4bde6ca0125c97157a9f302231019098))
+
 ## [0.1.1](https://github.com/gfargo/tFx/compare/v0.1.0...v0.1.1) (2026-12-18)
 
 

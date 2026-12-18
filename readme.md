@@ -22,7 +22,7 @@ Run tFx next to tBand, tBass, tDrums, tPiano, tSynth or tSampler, and they share
 - **Plays in time with tBass, tDrums, tPiano and tBand** with `--sync`, so the echo lands on the beat
 - **The effects live in [tSoundKit](https://github.com/gfargo/tSoundKit)**, so any app can use them without tFx too
 
-> **Coming soon:** the other apps learn to send to tFx in their next releases. Until then, `tfx --demo` plays a band through it and `tfx render` puts your own files through a look.
+> tBand, tBass, tDrums, tPiano, tSampler and tSynth send to tFx on their own: start tFx, then any of them in another terminal, and it joins the Rack. Each sends only while tFx is running, and `--no-fx` turns that off. `tfx --demo` plays a band through it with nothing else running.
 
 ## Install
 
@@ -184,7 +184,6 @@ tfx --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 
 ## Roadmap
 
-- **Sending from the apps**: tBand, tBass, tDrums, tPiano, tSynth and tSampler send to tFx through tSoundKit
 - **Through mode**, one key away: an app sends all its sound to tFx and tFx plays it, for effects on the dry sound itself. It's offered to apps played from a pattern, and to apps played by hand only where it adds 25 ms or less
 - **More views**: a mixer with a fader for every app, and a chain editor to add, remove and reorder the effects on each bus
 
@@ -200,7 +199,7 @@ yarn screenshots  # retake the readme's screenshots (needs tmux; ffmpeg for the 
 yarn spike        # the latency test in docs/latency.md
 ```
 
-- `src/link` is how apps talk to tFx: the frames they send over the socket, and the sink an app uses to send them.
+- `src/link` is how apps talk to tFx. The protocol and the sink an app sends with live in [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/fx-link`), so tFx and the apps share one copy; this folder re-exports them.
 - `src/engine` is the sound: `mixer.ts` places each app's blocks on the shared clock and runs the buses, `worker.ts` runs it off the main thread, and `state.ts` holds the looks and every knob.
 - `src/render.ts` puts a file through a look, and `src/demo.ts` is the demo band.
 - `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes.

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.1](https://github.com/gfargo/tFx/compare/v0.1.0...v0.1.1) (2026-12-18)
+
+
+### 📦 Code Refactoring
+
+* take the link from tSoundKit; the apps send now ([#6](https://github.com/gfargo/tFx/issues/6)) ([6934ba9](https://github.com/gfargo/tFx/commit/6934ba950502d3d936940044db1ab5ffff89d868))
+
 ## 0.1.0 (2026-12-17)
 
 

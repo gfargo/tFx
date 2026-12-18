@@ -41,10 +41,10 @@ export const HELP_SECTIONS: ReadonlyArray<
 ]
 
 export const HELP_NOTES = [
-  'Each app plays its own dry sound and sends a copy here; tFx plays the reverb and echo back in time with it.',
-  'A look sets all three buses and every send at once. Changing a send or a bus marks the look with *; R puts it back, leaving muted apps muted. A look key or R that replaces your changes says so, and Ctrl+Y brings them back.',
-  'LAG shows how far behind the dry sound an app\'s effects play, when they do, and "late" when a block came too late.',
-  'The echo follows the tempo: - = here, or the shared tempo with --sync.',
+  'Each app plays its own dry sound and sends a copy; tFx plays the reverb and echo in time with it.',
+  'A changed look shows *. R puts it back (mutes stay); Ctrl+Y brings back a look a key replaced.',
+  "LAG: how far behind the dry sound an app's effects play.",
+  'The echo follows the tempo: - = here, or the shared one with --sync.',
 ]
 
 /**

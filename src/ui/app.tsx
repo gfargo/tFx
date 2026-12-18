@@ -733,10 +733,10 @@ function Looks({ current, edited, width }: LooksProps) {
 
 const FOOTER_PARTS: ReadonlyArray<readonly [string, string]> = [
   ['↑↓', 'row'],
-  ['←→', 'knob'],
-  ['[ ]', 'turn'],
+  ['tab', 'knob'],
+  ['←→', 'turn'],
   [', .', 'look'],
-  ['space', 'mute'],
+  ['m', 'mute'],
   ['esc', 'hush'],
   ['?', 'help'],
 ]

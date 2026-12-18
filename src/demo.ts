@@ -1,5 +1,6 @@
 import { DEFAULT_PATCH, type Patch } from '@gfargo/tsoundkit/patches'
 import type { Renderer } from '@gfargo/tsoundkit/stream'
+import { joinSync, type SyncLink } from '@gfargo/tsoundkit/sync'
 import { PolySynth } from '@gfargo/tsoundkit/synth'
 import { CHANNELS, SAMPLE_RATE } from './engine/mixer.js'
 import { sharedClock } from './link/protocol.js'
@@ -37,6 +38,12 @@ const BASS_STEPS = new Map([
   [14, 0],
 ])
 const STAB_STEPS = new Set([2, 6, 11])
+
+/**
+Frames in one sixteenth-note step at a tempo.
+*/
+export const stepLength = (tempo: number): number =>
+  Math.max(1, Math.round((SAMPLE_RATE * 60) / tempo / 4))
 
 const patch = (overrides: Partial<Patch>): Patch => ({
   ...DEFAULT_PATCH,
@@ -154,7 +161,8 @@ export class DemoBand implements Renderer {
   private readonly drums = new Drums()
   private readonly bass = new PolySynth(SAMPLE_RATE, BASS, { voices: 1 })
   private readonly keys = new PolySynth(SAMPLE_RATE, KEYS, { voices: 6 })
-  private readonly stepFrames: number
+  private stepFrames = 0
+  private currentTempo = 120
   private step = -1
   private untilStep = 0
   private held: number[] = []
@@ -173,7 +181,7 @@ export class DemoBand implements Renderer {
     sinks = true,
     address,
   }: { tempo?: number; sinks?: boolean; address?: string } = {}) {
-    this.stepFrames = Math.round((SAMPLE_RATE * 60) / tempo / 4)
+    this.tempo = tempo
     this.sinks = sinks
       ? new Map(
           DEMO_PARTS.map((name) => [
@@ -187,6 +195,30 @@ export class DemoBand implements Renderer {
           ])
         )
       : undefined
+  }
+
+  /**
+  Beats a minute. The band can follow a tempo that changes: the step in
+  progress finishes at the old length, and the next ones take the new.
+  */
+  get tempo(): number {
+    return this.currentTempo
+  }
+
+  set tempo(tempo: number) {
+    if (!Number.isFinite(tempo) || tempo <= 0) {
+      return
+    }
+
+    this.currentTempo = tempo
+    this.stepFrames = stepLength(tempo)
+  }
+
+  /**
+  Frames in one sixteenth-note step.
+  */
+  get stepLength(): number {
+    return this.stepFrames
   }
 
   render(frames: number): Float32Array {
@@ -295,22 +327,58 @@ export class DemoBand implements Renderer {
 
 /**
 Play the band until `close`. With no player it still keeps time and
-sends, so tFx has something to show.
+sends, so tFx has something to show. With `sync` it joins the shared beat
+like any app and follows the tempo as it changes; if it can't join, it keeps
+its own tempo and says why in `syncProblem`.
 */
 export const runDemo = async (
-  options: OpenOutputOptions & { tempo?: number; address?: string } = {}
-): Promise<{ output: StreamOutput; problems: string[]; close(): void }> => {
+  options: OpenOutputOptions & {
+    tempo?: number
+    address?: string
+    sync?: boolean
+    syncAddress?: string
+  } = {}
+): Promise<{
+  output: StreamOutput
+  problems: string[]
+  syncProblem: string | undefined
+  close(): void
+}> => {
   const band = new DemoBand({
     ...(options.tempo !== undefined && { tempo: options.tempo }),
     ...(options.address !== undefined && { address: options.address }),
   })
+  let link: SyncLink | undefined
+  let stopListening: (() => void) | undefined
+  let syncProblem: string | undefined
+  if (options.sync) {
+    try {
+      link = await joinSync({
+        app: 'demo',
+        tempo: band.tempo,
+        ...(options.syncAddress !== undefined && {
+          address: options.syncAddress,
+        }),
+      })
+      band.tempo = link.grid.tempo
+      stopListening = link.onChange(({ grid }) => {
+        band.tempo = grid.tempo
+      })
+    } catch (error) {
+      syncProblem = `Couldn't join the other apps: ${(error as Error).message ?? error}`
+    }
+  }
+
   const { output, problems } = await openOutput(band, options)
   band.heardAt = (frame) =>
     sharedClock() + (frame - output.heardFrame()) / SAMPLE_RATE
   return {
     output,
     problems,
+    syncProblem,
     close() {
+      stopListening?.()
+      link?.close()
       band.close()
       output.close()
     },

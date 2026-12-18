@@ -9,6 +9,8 @@ import {
   type Connection,
   freeStripName,
   Hub,
+  HUB_SAMPLE_RATE,
+  sampleRateProblem,
 } from '../engine/hub.js'
 import type { AudioBlock } from '../link/protocol.js'
 import { FxSink } from '../link/sink.js'
@@ -148,4 +150,41 @@ test('a sink with no hub drops blocks instead of queueing them', (t) => {
   t.false(sink.send(0, new Float32Array(2)))
   t.is(sink.dropped, 1)
   sink.close()
+})
+
+test('only 44.1 kHz is accepted', (t) => {
+  t.is(HUB_SAMPLE_RATE, 44_100)
+  t.is(sampleRateProblem(44_100), undefined)
+  t.regex(sampleRateProblem(48_000)!, /48000 Hz.*44100 Hz/v)
+})
+
+test('an app at another sample rate is refused with a message', async (t) => {
+  const socket = address()
+  const joined: string[] = []
+  const refused: string[] = []
+  const hub = new Hub(socket, {
+    onJoin(connection) {
+      joined.push(connection.strip)
+    },
+    onAudio: ignore,
+    onLeave: ignore,
+    onRefused(reason) {
+      refused.push(reason)
+    },
+  })
+  await hub.listen()
+  const odd = new FxSink({ app: 'tbass', sampleRate: 48_000, address: socket })
+  await until(() => refused.length > 0)
+  t.regex(refused[0]!, /tbass plays at 48000 Hz, and tFx mixes at 44100 Hz/v)
+  t.deepEqual(joined, [])
+  odd.close()
+  const fine = new FxSink({
+    app: 'tdrums',
+    sampleRate: 44_100,
+    address: socket,
+  })
+  await until(() => joined.length === 1)
+  t.deepEqual(joined, ['tdrums'])
+  fine.close()
+  hub.close()
 })

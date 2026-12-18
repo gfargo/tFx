@@ -37,6 +37,20 @@ export type HubEvents = {
 export const MAX_APPS = 16
 
 /**
+The only sample rate tFx mixes at. An app at another rate would play at the
+wrong pitch and speed, so the hub refuses it instead.
+*/
+export const HUB_SAMPLE_RATE = 44_100
+
+/**
+Why a hello is turned away for its sample rate, or undefined when it's fine.
+*/
+export const sampleRateProblem = (sampleRate: number): string | undefined =>
+  sampleRate === HUB_SAMPLE_RATE
+    ? undefined
+    : `plays at ${sampleRate} Hz, and tFx mixes at ${HUB_SAMPLE_RATE} Hz only`
+
+/**
 A free name for a strip: the one asked for, or it with -2, -3 and so on.
 */
 export const freeStripName = (
@@ -175,6 +189,12 @@ export class Hub {
         const hello = parseHello(message)
         if (typeof hello === 'string') {
           refuse(`An app ${hello}`)
+          return
+        }
+
+        const rate = sampleRateProblem(hello.sampleRate)
+        if (rate !== undefined) {
+          refuse(`${hello.name ?? hello.app} ${rate}`)
           return
         }
 

@@ -20,7 +20,7 @@ import { percent } from './theme.js'
 
 /**
 The Rack: one row for each app sending, then one for each bus. The row the
-cursor is on shows its knobs underneath, and ← → picks one to turn.
+cursor is on shows its knobs underneath; Tab picks one and ← → turns it.
 */
 
 export type Row =
@@ -102,7 +102,7 @@ export const turn = (
 }
 
 /**
-Space on a row: mutes an app's sends, or bypasses a bus.
+M on a row: mutes an app's sends, or bypasses a bus.
 */
 export const toggleRow = (state: FxState, row: Row): FxState =>
   row.kind === 'strip'
@@ -149,6 +149,7 @@ export type Pressed = {
   leftArrow?: boolean
   rightArrow?: boolean
   escape?: boolean
+  tab?: boolean
   ctrl?: boolean
   shift?: boolean
 }
@@ -167,9 +168,16 @@ export const actionFor = (input: string, key: Pressed): Action | undefined => {
   }
 
   if (key.leftArrow === true || key.rightArrow === true) {
-    return key.shift
-      ? { type: 'turn', steps: key.leftArrow ? -1 : 1, big: true }
-      : { type: 'knob', step: key.leftArrow ? -1 : 1 }
+    return {
+      type: 'turn',
+      steps: key.leftArrow ? -1 : 1,
+      big: key.shift === true,
+    }
+  }
+
+  // Tab picks the next knob, Shift+Tab the previous, as in tBand and tSynth.
+  if (key.tab === true) {
+    return { type: 'knob', step: key.shift ? -1 : 1 }
   }
 
   if (key.escape) {
@@ -197,7 +205,9 @@ export const actionFor = (input: string, key: Pressed): Action | undefined => {
       return { type: 'look', step: input === ',' ? -1 : 1 }
     }
 
-    case ' ': {
+    // Space is unbound: in every other app it plays and stops.
+    case 'm':
+    case 'M': {
       return { type: 'toggle' }
     }
 

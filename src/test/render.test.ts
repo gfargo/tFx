@@ -1,6 +1,6 @@
 import test from 'ava'
 import { decodeWav, encodeWav } from '@gfargo/tsoundkit/wav'
-import { DemoBand } from '../demo.js'
+import { DemoBand, stepLength } from '../demo.js'
 import { initialState } from '../engine/state.js'
 import { renderFile, renderThrough } from '../render.js'
 
@@ -54,5 +54,17 @@ test('the demo band plays', (t) => {
   }
 
   t.true(loud > 0)
+  band.close()
+})
+
+test('the demo band follows a tempo that changes', (t) => {
+  const band = new DemoBand({ sinks: false, tempo: 120 })
+  t.is(band.stepLength, stepLength(120))
+  band.tempo = 60
+  t.is(band.stepLength, stepLength(60))
+  t.is(band.stepLength, band.stepLength)
+  t.true(band.stepLength > stepLength(120))
+  band.tempo = NaN
+  t.is(band.tempo, 60)
   band.close()
 })

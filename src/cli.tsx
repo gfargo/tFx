@@ -58,7 +58,8 @@ const cli = meow(
     --latency        Output latency in seconds
     --sync           Follow the tempo of tBass, tDrums, tPiano or tBand
                      running with --sync, so the echo stays on the beat
-    --demo           Start the demo band too
+    --demo           Start the demo band too; it joins the shared beat
+                     (--sync) and follows the tempo
     --force          With render: replace the file if it already exists
 
   How it works
@@ -205,13 +206,18 @@ const demoCommand = async () => {
   const demo = await runDemo({
     ...outputOptions,
     tempo: startState().tempo,
+    sync: true,
   })
   if (demo.problems.length > 0 && demo.output.noPlayer) {
     console.error(`Sound: ${demo.problems.join('; ')}`)
   }
 
+  if (demo.syncProblem !== undefined) {
+    console.error(demo.syncProblem)
+  }
+
   console.log(
-    `The demo band is playing (sound: ${demo.output.name}). It sends to tFx when one is open. Ctrl+C stops it.`
+    `The demo band is playing (sound: ${demo.output.name}). It sends to tFx when one is open, and joins the shared beat. Ctrl+C stops it.`
   )
   const stop = () => {
     demo.close()
@@ -227,8 +233,10 @@ const demoCommand = async () => {
 const hubCommand = async () => {
   const initial = startState()
   const listeners = new Set<(message: FromEngine) => void>()
+  // The demo band joins the shared beat, so tFx joins it too.
+  const sync = cli.flags.sync || cli.flags.demo
   const engine = startEngine(
-    { ...outputOptions, state: initial, sync: cli.flags.sync },
+    { ...outputOptions, state: initial, sync },
     (message) => {
       for (const listener of listeners) {
         listener(message)
@@ -299,7 +307,7 @@ const hubCommand = async () => {
           ? `Settings: ${settingsProblems.join('; ')}`
           : undefined
       }
-      sync={cli.flags.sync}
+      sync={sync}
       demo={cli.flags.demo}
       onState={onState}
     />,

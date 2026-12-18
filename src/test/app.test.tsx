@@ -95,6 +95,31 @@ test('apps that join show as rows, and keys turn their sends', async (t) => {
   app.unmount()
 })
 
+test('Tab picks a knob and ← → turn it', async (t) => {
+  const { link } = fakeEngine()
+  const app = render(<App initial={initialState('Dub')} engine={link} />)
+  await delay()
+  app.stdin.write('\t')
+  await delay()
+  app.stdin.write('\u{1B}[C')
+  await delay()
+  t.regex(plain(app.lastFrame()), /Dub \(edited\)/v)
+  app.unmount()
+})
+
+test('the help lists the new keys and says R keeps mutes', async (t) => {
+  const { link } = fakeEngine()
+  const app = render(<App initial={initialState()} engine={link} />)
+  await delay()
+  app.stdin.write('?')
+  await delay()
+  const frame = plain(app.lastFrame())
+  t.regex(frame, /Shift\+Tab/v)
+  t.regex(frame, /muted apps/v)
+  t.notRegex(frame, /Space +mute/v)
+  app.unmount()
+})
+
 test('a look key changes the look', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState('Dub')} engine={link} />)

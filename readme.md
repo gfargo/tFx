@@ -43,29 +43,29 @@ tFx opens on the Rack. The top table has a row for each app sending to it: how l
 
 ![The Rack with three apps sending, and the drums' sends open underneath](media/tfx-rack.svg)
 
-`↑` `↓` pick a row, `←` `→` pick one of its knobs, and `[` `]` turn it. For an app, the knobs are its two sends. For Space and Echo, they're the return level and the effect's main settings, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix.
+`↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its two sends. For Space and Echo, they're the return level and the effect's main settings, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix.
 
 ![The Echo bus picked in the Wash look: its return, time, feedback and wobble](media/tfx-echo.svg)
 
 The WET column says `in time` when the effects play right on the dry sound, or how many milliseconds behind they run when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, and marks it `late` for a few seconds when a block misses.
 
-| Keys                           | What they do                                       |
-| ------------------------------ | -------------------------------------------------- |
-| `↑` `↓`                        | Pick an app or a bus                               |
-| `←` `→`                        | Pick a knob                                        |
-| `[` `]`                        | Turn the knob down / up                            |
-| `{` `}` or `Shift+←` `Shift+→` | Turn it further                                    |
-| `Space`                        | Mute an app's sends / bypass a bus                 |
-| `,` `.`                        | Previous / next look                               |
-| `1`–`7`                        | Jump to a look                                     |
-| `R`                            | Put the look back as it was                        |
-| `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                     |
-| `Esc`                          | Silence the echoes and reverb tails, or close help |
-| `?` (or `/`)                   | Show or hide the help                              |
-| `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)         |
-| `Ctrl+C`                       | Quit (the sound you left on is saved)              |
+| Keys                           | What they do                                         |
+| ------------------------------ | ---------------------------------------------------- |
+| `↑` `↓`                        | Pick an app or a bus                                 |
+| `Tab` `Shift+Tab`              | Pick the next / previous knob                        |
+| `←` `→` or `[` `]`             | Turn the knob down / up                              |
+| `Shift+←` `Shift+→` or `{` `}` | Turn it further                                      |
+| `M`                            | Mute an app's sends / bypass a bus                   |
+| `,` `.`                        | Previous / next look                                 |
+| `1`–`7`                        | Jump to a look                                       |
+| `R`                            | Put the look back as it was (muted apps stay muted)  |
+| `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                       |
+| `Esc`                          | Silence the echoes and reverb tails, or close help   |
+| `?` (or `/`)                   | Show or hide the help (`PgUp` `PgDn` turn its pages) |
+| `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)           |
+| `Ctrl+C`                       | Quit (the sound you left on is saved)                |
 
-The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `-` `=` and `0` for the tempo, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`.
+The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `Tab` for the next knob, `←` `→` to turn it, `-` `=` and `0` for the tempo, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`.
 
 With no apps sending, the Rack says so, and the buses are there to set up before the band arrives:
 
@@ -77,7 +77,7 @@ Press `?` at any time for every key. tFx needs at least 56×18; anything smaller
 
 ## Looks
 
-A look sets Space, Echo and Master and every app's sends in one go. Turning any knob marks it `(edited)` in the header, and `R` puts it back. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
+A look sets Space, Echo and Master and every app's sends in one go. Turning any knob marks it `(edited)` in the header, and `R` puts the look back. `R` leaves muted apps muted, so a mute you set stays until you press `M` again. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
 
 | Look    | What it sounds like                |
 | ------- | ---------------------------------- |
@@ -112,6 +112,8 @@ tfx demo --tempo 96        # just the band, for a tFx already running in another
 
 The band is drums, bass and keys, each sending to tFx as its own app, so you can set their sends apart. With `--demo` it starts at tFx's tempo and stops when tFx quits.
 
+The band joins the shared beat like any other app (see `--sync`) and follows the tempo when it changes, in tFx or in another app. `tfx --demo` starts tFx's own link too, so the band and the echo share the beat; `tfx demo` on its own joins it for a tFx running in another terminal.
+
 ## Rendering files
 
 ```bash
@@ -121,6 +123,8 @@ tfx render loop.wav wet.wav --tempo 90 # name the file, and set the tempo the ec
 ```
 
 `render` puts a WAV through Space, Echo and Master as the look sets them, with the look's sends, and writes a stereo WAV at 44.1 kHz. It plays on past the end of the file until the tails die away, up to eight seconds. It won't replace a file that's already there unless you add `--force`.
+
+`render` is not the same as playing live. Live, each app plays its own dry sound and tFx plays only the effects, so Master runs on the effects alone. In `render` there's no app playing the dry sound, so the file is mixed in: Master runs over the whole mix, the dry file plus the Space and Echo returns, and then the limiter. The same look can therefore sound a little more glued together in a render than live.
 
 ## Options
 
@@ -199,7 +203,7 @@ yarn screenshots  # retake the readme's screenshots (needs tmux; ffmpeg for the 
 yarn spike        # the latency test in docs/latency.md
 ```
 
-- `src/link` is how apps talk to tFx. The protocol and the sink an app sends with live in [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/fx-link`), so tFx and the apps share one copy; this folder re-exports them.
+- `src/link` is how apps talk to tFx. The protocol and the sink an app sends with live in [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/fx-link`), so tFx and the apps share one copy; this folder re-exports them. tFx mixes at 44,100 Hz only, so it refuses an app whose hello says another sample rate, with a message naming both rates. The stream byte on each audio block is reserved: tFx ignores it for now, and apps should send 0.
 - `src/engine` is the sound: `mixer.ts` places each app's blocks on the shared clock and runs the buses, `worker.ts` runs it off the main thread, and `state.ts` holds the looks and every knob.
 - `src/render.ts` puts a file through a look, and `src/demo.ts` is the demo band.
 - `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes.

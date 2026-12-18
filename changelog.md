@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.3.1](https://github.com/gfargo/tFx/compare/v0.3.0...v0.3.1) (2026-12-18)
+
+
+### 🐞 Bug Fixes
+
+* move to tSoundKit 0.23.1 ([#21](https://github.com/gfargo/tFx/issues/21)) ([616b37e](https://github.com/gfargo/tFx/commit/616b37ed4bf7952581e48f5a6438858d8c842d3b))
+
+
+### 📝 Documentation
+
+* retake the screenshots for the new screens ([#19](https://github.com/gfargo/tFx/issues/19)) ([8f51bd4](https://github.com/gfargo/tFx/commit/8f51bd43873225589841a699bcf9011e001aee8e))
+
 ## [0.3.0](https://github.com/gfargo/tFx/compare/v0.2.0...v0.3.0) (2026-12-18)
 
 

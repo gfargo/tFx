@@ -51,15 +51,30 @@ export type FromEngine =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'join'; strip: string; app: string }
   | { type: 'leave'; strip: string }
+  | { type: 'player'; output: string; gaveUp: boolean }
   | { type: 'tempo'; tempo: number; app?: string }
-  | { type: 'sync'; status: string }
+  /**
+  How the shared beat stands: who leads and who's on it, or `off` when
+  tFx couldn't join it.
+  */
+  | { type: 'sync'; link: SyncState | 'off' }
   | { type: 'notice'; text: string }
-  | { type: 'problem'; text: string }
+  /**
+  Something wrong. `id` names what it is about, so a later message can
+  replace it.
+  */
+  | { type: 'problem'; text: string; id?: string }
+
+export type SyncState = Pick<SyncLink, 'role' | 'apps'>
 
 export type EngineOptions = OpenOutputOptions & {
   state: FxState
   address?: string
   sync?: boolean
+  /**
+  Where the shared beat is, for tests. The shared place by default.
+  */
+  syncAddress?: string
   /**
   Snapshots a second for the screen.
   */
@@ -67,6 +82,33 @@ export type EngineOptions = OpenOutputOptions & {
 }
 
 const SNAPSHOT_HZ = 20
+
+/**
+A level as the screen can tell it apart: to a thousandth, so a meter that
+has fallen silent stops changing.
+*/
+const shown = (level: number): number => Math.round(level * 1000)
+
+/**
+Whether two snapshots would draw the same, so the screen isn't redrawn 20
+times a second while nothing moves.
+*/
+export const sameSnapshot = (a: Snapshot | undefined, b: Snapshot): boolean =>
+  a?.strips.length === b.strips.length &&
+  a.strips.every((strip, index) => {
+    const other = b.strips[index]!
+    return (
+      strip.name === other.name &&
+      strip.app === other.app &&
+      shown(strip.peak) === shown(other.peak) &&
+      Math.round(strip.delayMs) === Math.round(other.delayMs) &&
+      strip.late === other.late
+    )
+  }) &&
+  shown(a.meters.space) === shown(b.meters.space) &&
+  shown(a.meters.echo) === shown(b.meters.echo) &&
+  shown(a.meters.master) === shown(b.meters.master) &&
+  a.meters.master >= 1 === b.meters.master >= 1
 
 export class FxEngine {
   readonly mixer: HubMixer
@@ -77,6 +119,7 @@ export class FxEngine {
   private readonly connections = new Map<string, Connection>()
   private readonly sentDelay = new Map<string, number>()
   private state: FxState
+  private lastSnapshot: Snapshot | undefined
 
   constructor(
     private readonly options: EngineOptions,
@@ -109,7 +152,7 @@ export class FxEngine {
         this.post({ type: 'leave', strip: connection.strip })
       },
       onRefused: (reason) => {
-        this.post({ type: 'problem', text: reason })
+        this.post({ type: 'problem', text: reason, id: `refused:${reason}` })
       },
     })
     try {
@@ -131,11 +174,13 @@ export class FxEngine {
       lead: this.options.lead ?? 0.03,
     })
     output.onProblem = (text) => {
-      this.post({ type: 'problem', text })
+      this.post({ type: 'problem', text, id: 'player' })
+      this.post({ type: 'player', output: output.name, gaveUp: true })
     }
 
     output.onNotice = (text) => {
       this.post({ type: 'notice', text })
+      this.post({ type: 'player', output: output.name, gaveUp: false })
     }
 
     this.output = output
@@ -237,36 +282,47 @@ export class FxEngine {
       }
     }
 
-    this.post({
-      type: 'snapshot',
-      snapshot: { strips, meters: this.mixer.meters },
-    })
+    const snapshot = { strips, meters: this.mixer.meters }
+    if (sameSnapshot(this.lastSnapshot, snapshot)) {
+      return
+    }
+
+    this.lastSnapshot = snapshot
+    this.post({ type: 'snapshot', snapshot })
   }
 
   private async joinLink(): Promise<void> {
     try {
-      const link = await joinSync({ app: 'tfx', tempo: this.state.tempo })
+      const link = await joinSync({
+        app: 'tfx',
+        tempo: this.state.tempo,
+        ...(this.options.syncAddress !== undefined && {
+          address: this.options.syncAddress,
+        }),
+      })
       this.link = link
       this.post({ type: 'tempo', tempo: link.grid.tempo })
-      this.post({ type: 'sync', status: this.syncStatus(link) })
+      this.post({ type: 'sync', link: syncState(link) })
       link.onChange((change) => {
         this.post({ type: 'tempo', tempo: change.grid.tempo, app: change.app })
-        this.post({ type: 'sync', status: this.syncStatus(link) })
+        this.post({ type: 'sync', link: syncState(link) })
       })
     } catch (error) {
+      this.post({ type: 'sync', link: 'off' })
       this.post({
         type: 'problem',
-        text: `Couldn't join the other apps: ${(error as Error).message ?? error}`,
+        id: 'sync',
+        text: `Couldn't join the other apps' beat: ${(error as Error).message ?? error}`,
       })
     }
   }
-
-  private syncStatus(link: SyncLink): string {
-    const others = link.apps.filter((app) => app !== 'tfx')
-    if (link.role === 'leader') {
-      return others.length === 0 ? 'leading' : `leading ${others.join(', ')}`
-    }
-
-    return `following ${others[0] ?? 'the link'}`
-  }
 }
+
+/**
+What the screen needs to word the link's status, as plain data it can be
+posted.
+*/
+const syncState = (link: SyncLink): SyncState => ({
+  role: link.role,
+  apps: [...link.apps],
+})

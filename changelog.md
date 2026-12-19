@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/gfargo/tFx/compare/v0.4.0...v0.5.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.25 (safe saved files, WAV export in slices, sync wording) ([#24](https://github.com/gfargo/tFx/issues/24)) ([38b1899](https://github.com/gfargo/tFx/commit/38b1899f0058eb22de4121a9960413216b4484fb))
+
 ## [0.4.0](https://github.com/gfargo/tFx/compare/v0.3.1...v0.4.0) (2026-12-19)
 
 

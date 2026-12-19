@@ -5,6 +5,7 @@ import {
   type HeaderPart,
   headerParts,
   soundPart,
+  type SoundState,
 } from '@gfargo/tsoundkit/header'
 import {
   Box,
@@ -125,7 +126,7 @@ export type AppProps = {
 
 type Sound =
   | { kind: 'starting' }
-  | { kind: 'ready'; output: string; noPlayer: boolean; gaveUp: boolean }
+  | { kind: 'ready'; sound: SoundState }
   | { kind: 'failed'; reason: string }
 
 const NO_PROBLEMS: readonly string[] = []
@@ -335,13 +336,8 @@ export default function App({
       engine.subscribe((event) => {
         switch (event.type) {
           case 'ready': {
-            setSound({
-              kind: 'ready',
-              output: event.output,
-              noPlayer: event.noPlayer,
-              gaveUp: false,
-            })
-            if (event.problems.length > 0 && event.noPlayer) {
+            setSound({ kind: 'ready', sound: event.sound })
+            if (event.problems.length > 0 && event.output === 'off') {
               board.problem(`Sound: ${event.problems.join('; ')}`, {
                 id: 'player',
               })
@@ -353,10 +349,10 @@ export default function App({
           case 'player': {
             setSound((current) =>
               current.kind === 'ready'
-                ? { ...current, output: event.output, gaveUp: event.gaveUp }
+                ? { kind: 'ready', sound: event.sound }
                 : current
             )
-            if (!event.gaveUp) {
+            if (event.sound.failed !== true) {
               board.resolve('player')
             }
 
@@ -847,12 +843,7 @@ const soundHeaderPart = (sound: Sound): HeaderPart | undefined => {
     }
 
     case 'ready': {
-      return soundPart({
-        player: sound.output,
-        off: sound.output === 'off' && !sound.noPlayer && !sound.gaveUp,
-        failed: sound.gaveUp,
-        noPlayer: sound.noPlayer,
-      })
+      return soundPart(sound.sound)
     }
 
     case 'failed': {

@@ -83,7 +83,7 @@ test('apps that join show as rows, and keys turn their sends', async (t) => {
   tell({
     type: 'ready',
     output: 'sox',
-    noPlayer: false,
+    sound: { player: 'sox' },
     problems: [],
     address: 'x',
   })
@@ -413,12 +413,16 @@ test('a player that gives up shows in the header, and its problem stays until Es
   tell({
     type: 'ready',
     output: 'sox',
-    noPlayer: false,
+    sound: { player: 'sox' },
     problems: [],
     address: 'x',
   })
   tell({ type: 'problem', id: 'player', text: 'sox stopped; no other player' })
-  tell({ type: 'player', output: 'off', gaveUp: true })
+  tell({
+    type: 'player',
+    output: 'off',
+    sound: { player: 'sox', failed: true },
+  })
   await delay()
   let frame = plain(app.lastFrame())
   t.regex(frame, /sound: failed/v)

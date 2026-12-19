@@ -1,3 +1,4 @@
+import type { SoundState } from '@gfargo/tsoundkit/header'
 import { joinSync, type SyncLink } from '@gfargo/tsoundkit/sync'
 import { fxAddress, sharedClock } from '../link/protocol.js'
 import {
@@ -43,7 +44,10 @@ export type FromEngine =
   | {
       type: 'ready'
       output: string
-      noPlayer: boolean
+      /**
+      How the sound stands, for the header's sound part.
+      */
+      sound: SoundState
       problems: string[]
       address: string
     }
@@ -51,7 +55,7 @@ export type FromEngine =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'join'; strip: string; app: string }
   | { type: 'leave'; strip: string }
-  | { type: 'player'; output: string; gaveUp: boolean }
+  | { type: 'player'; output: string; sound: SoundState }
   | { type: 'tempo'; tempo: number; app?: string }
   /**
   How the shared beat stands: who leads and who's on it, or `off` when
@@ -175,19 +179,19 @@ export class FxEngine {
     })
     output.onProblem = (text) => {
       this.post({ type: 'problem', text, id: 'player' })
-      this.post({ type: 'player', output: output.name, gaveUp: true })
+      this.post({ type: 'player', output: output.name, sound: output.sound })
     }
 
     output.onNotice = (text) => {
       this.post({ type: 'notice', text })
-      this.post({ type: 'player', output: output.name, gaveUp: false })
+      this.post({ type: 'player', output: output.name, sound: output.sound })
     }
 
     this.output = output
     this.post({
       type: 'ready',
       output: output.name,
-      noPlayer: output.noPlayer ?? false,
+      sound: output.sound,
       problems,
       address,
     })

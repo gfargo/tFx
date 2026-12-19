@@ -631,12 +631,7 @@ export default function App({
     // Keys typed quickly, or pasted, can arrive together.
     for (const [one, oneKey] of splitKeys(input, key)) {
       const action = actionFor(one, oneKey)
-      // The too-small check knows Esc; silence may be on another key here.
-      if (
-        tooSmall &&
-        !tooSmallAllows(one, oneKey) &&
-        action?.type !== 'panic'
-      ) {
+      if (tooSmall && !tooSmallAllows(one, oneKey, FX_KEYS)) {
         continue
       }
 
@@ -667,6 +662,7 @@ export default function App({
         rows={height}
         minimum={MINIMUM}
         keepsGoing="The effects keep playing."
+        keys={FX_KEYS}
       />
     )
   }

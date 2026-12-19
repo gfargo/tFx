@@ -1,26 +1,16 @@
-import { spawnSync } from 'node:child_process'
-import fs from 'node:fs'
-import os from 'node:os'
-import path from 'node:path'
-import process from 'node:process'
 import { fileURLToPath } from 'node:url'
+import { runCli } from '@gfargo/tsoundkit/testing'
 import test from 'ava'
 
 const bin = fileURLToPath(new URL('../bin.js', import.meta.url))
 
 /**
-Run tfx with no terminal and a config folder of its own, as a script would.
+Run tfx with no terminal and a home folder of its own, as a script would.
 */
 const tfx = (...words: string[]) => {
-  const config = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-cli-'))
-  const run = spawnSync(process.execPath, [bin, ...words], {
-    encoding: 'utf8',
-    env: { ...process.env, TSOUNDKIT_CONFIG_DIR: config },
-    stdio: ['ignore', 'pipe', 'pipe'],
-    timeout: 20_000,
-  })
+  const run = runCli(bin, words)
   return {
-    status: run.status,
+    status: run.code,
     stdout: run.stdout,
     errors: run.stderr.trim().split('\n').filter(Boolean),
   }

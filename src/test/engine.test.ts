@@ -1,7 +1,6 @@
-import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   FxEngine,
   type FromEngine,
@@ -13,10 +12,7 @@ import { sharedClock } from '../link/protocol.js'
 import { FxSink } from '../link/sink.js'
 
 test('the engine takes an app’s sends and reports it on the rack', async (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-engine-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tfx-engine-', t)
   const address = path.join(folder, 'tfx.sock')
   const events: FromEngine[] = []
   const engine = new FxEngine(
@@ -87,10 +83,7 @@ test('a snapshot that would draw the same isn’t sent again', (t) => {
 })
 
 test('the engine says sync is off when it can’t join the beat', async (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-engine-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tfx-engine-', t)
   const events: FromEngine[] = []
   const engine = new FxEngine(
     {

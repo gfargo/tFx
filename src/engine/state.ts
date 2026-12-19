@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
+import { loadSavedFile } from '@gfargo/tsoundkit/autosave'
 import {
   CHAIN_VERSION,
   EFFECT_PARAMS,
@@ -428,45 +429,33 @@ const stateFrom = (
 
 /**
 The saved state, or `fallback` when there is none. A file that can't be
-read is copied to `state.json.bak` before tFx saves over it, and `problem`
-says so, for the screen.
+read, or one from a newer tFx, is never saved over (`keep`); one that isn't
+a tFx state file is copied aside first. `problem` says so, for the screen.
 */
 export const loadStateFile = (
   file: string,
   fallback: FxState
-): { state: FxState; problem?: string } => {
-  let text: string
-  try {
-    text = fs.readFileSync(file, 'utf8')
-  } catch (error) {
-    return (error as NodeJS.ErrnoException).code === 'ENOENT'
-      ? { state: fallback }
-      : {
-          state: fallback,
-          problem: `Couldn't read ${file}: ${(error as Error).message}. Started from the ${fallback.look} look`,
-        }
-  }
+): { state: FxState; keep: boolean; problem?: string } => {
+  const loaded = loadSavedFile(file, {
+    parse(text) {
+      const read = readState(text, fallback)
+      if (read.problem !== undefined) {
+        throw new Error("it isn't a tFx state file")
+      }
 
-  const read = readState(text, fallback)
-  if (read.problem === undefined) {
-    return { state: read.state }
-  }
-
-  const backup = `${file}.bak`
-  let kept = `kept it as ${path.basename(backup)}`
-  try {
-    fs.copyFileSync(file, backup)
-  } catch (error) {
-    kept = `couldn't keep a copy: ${(error as Error).message}`
-  }
-
-  const why =
-    read.problem === 'newer'
-      ? 'was saved by a newer tFx'
-      : "isn't a tFx state file tFx can read"
+      return read.state
+    },
+    fresh: () => fallback,
+    newer: (text) => readState(text, fallback).problem === 'newer',
+    what: 'sound',
+    app: 'tFx',
+  })
   return {
-    state: read.state,
-    problem: `${path.basename(file)} ${why}; ${kept} and started from the ${fallback.look} look`,
+    state: loaded.value,
+    keep: loaded.keep,
+    ...(loaded.problem !== undefined && {
+      problem: `${loaded.problem} Started from the ${fallback.look} look.`,
+    }),
   }
 }
 

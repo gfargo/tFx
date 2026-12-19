@@ -111,7 +111,7 @@ test('a key that clashes is refused with a start-up problem', async (t) => {
   t.is(problems.length, 1)
   t.regex(
     problems[0]!,
-    /^"keys" in .*settings\.json: help can't be on M, which is already tFx's mute .*so help stays on \?/v
+    /^"keys" in .*settings\.json: help can't be on M: M already does ".*" in tFx, so help stays on \?/v
   )
   t.regex(footerText(78), /\? help$/v)
   t.deepEqual(actionFor('m', {}), { type: 'toggle' })
@@ -160,7 +160,11 @@ test('none of tFx’s own keys can be taken', (t) => {
   ]) {
     const { problems } = readSettings(settingsFile({ keys: { help: key } }))
     t.is(problems.length, 1, `help on ${key}`)
-    t.regex(problems[0]!, /which is already tFx's/v, `help on ${key}`)
+    t.regex(
+      problems[0]!,
+      /already does ".*" in tFx, so help stays on/v,
+      `help on ${key}`
+    )
   }
 })
 

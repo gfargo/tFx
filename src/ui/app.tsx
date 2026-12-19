@@ -1,21 +1,20 @@
 import { useApp, useInput, useWindowSize } from 'ink'
 import React, { useEffect, useMemo, useRef, useState } from 'react'
+import { useHelp } from '@gfargo/tsoundkit/app-help'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import {
   type HeaderPart,
   headerParts,
   soundPart,
   type SoundState,
+  tempoPart,
 } from '@gfargo/tsoundkit/header'
 import {
   Box,
   HeaderLine,
-  helpFooterText,
-  helpOwnsKey,
-  helpPageStep,
+  HelpScreen,
   MessageLine,
   Text,
-  turnHelpPage,
   useMessages,
   wrapText,
 } from '@gfargo/tsoundkit/ink'
@@ -49,7 +48,7 @@ import {
   stripOf,
 } from '../engine/state.js'
 import { FX_KEYS } from '../keys.js'
-import Help, { helpLayout, helpNotes } from './help.js'
+import { fixedHelpNotes, helpSections } from './help.js'
 import {
   type Action,
   actionFor,
@@ -307,7 +306,6 @@ export default function App({
   )
   const [demoStopped, setDemoStopped] = useState(false)
   const [showHelp, setShowHelp] = useState(false)
-  const [helpPage, setHelpPage] = useState(0)
   const [clipping, setClipping] = useState(false)
   const tapperRef = useRef(new TapTempo())
   // Tempo that came from another app over the sync link: applied here
@@ -498,13 +496,23 @@ export default function App({
         ? syncWordsFor('joining')
         : undefined
       : syncWordsFor(syncLink === 'off' ? 'off' : syncLink, { self: 'tfx' })
-  const notes = helpNotes({
-    syncText: syncWords?.[0],
+  const failureLines =
+    sound.kind === 'failed' ? wrapText(sound.reason, width - 2).length : 0
+  const sections = useMemo(() => helpSections(), [])
+  const help = useHelp({
+    open: showHelp,
+    sections,
+    width: width - 2,
+    height: height - 3 - failureLines,
     problems: board.recall(),
+    notes: fixedHelpNotes(),
+    sync:
+      syncWords === undefined
+        ? undefined
+        : `${syncWords[0]}; the echo follows the shared tempo.`,
+    keyColor: COLORS.brand,
+    keys: FX_KEYS,
   })
-  const helpHeight = height - 3
-  const helpPages = helpLayout({ width: width - 2, height: helpHeight, notes })
-    .pages.length
 
   /**
   A look key, R, or Ctrl+Y changed the look: say what it replaced, and keep
@@ -587,7 +595,6 @@ export default function App({
 
       case 'help': {
         setShowHelp((shown) => !shown)
-        setHelpPage(0)
         return
       }
 
@@ -647,10 +654,7 @@ export default function App({
 
       // With the help open, ↑ ↓ and the page keys turn its pages, and only
       // closing it, suspending and quitting act.
-      if (showHelp && helpOwnsKey(oneKey, helpPages)) {
-        setHelpPage((page) =>
-          turnHelpPage(page, helpPageStep(oneKey), helpPages)
-        )
+      if (help.onKey(oneKey)) {
         continue
       }
 
@@ -686,22 +690,14 @@ export default function App({
       width={width - 2}
     />
   )
-  const failureLines =
-    sound.kind === 'failed' ? wrapText(sound.reason, width - 2).length : 0
-
   if (showHelp) {
     return (
       <Box flexDirection="column" paddingX={1}>
         {header}
         <Text> </Text>
-        <Help
-          width={width - 2}
-          height={helpHeight - failureLines}
-          notes={notes}
-          page={Math.min(helpPage, helpPages - 1)}
-        />
+        <HelpScreen {...help.props} />
         <Text dimColor wrap="truncate-end">
-          {helpFooterText(helpPages, width, FX_KEYS)}
+          {help.footer(width)}
         </Text>
       </Box>
     )
@@ -871,7 +867,7 @@ export const headerPartsFor = ({
   headerParts([
     { text: 'tFx', bold: true, color: COLORS.brand },
     { text: state.look, bold: true },
-    { text: `${state.tempo} BPM`, strong: String(state.tempo) },
+    tempoPart(state.tempo),
     { text: `${apps} ${apps === 1 ? 'app' : 'apps'}`, dim: true, drop: 2 },
     syncWords !== undefined && {
       text: syncWords[0]!,

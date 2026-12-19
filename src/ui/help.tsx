@@ -1,9 +1,6 @@
-import React from 'react'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
-import { HelpScreen, layoutHelp, type HelpLayout } from '@gfargo/tsoundkit/ink'
 import { actionKeyLabel, helpRows } from '@gfargo/tsoundkit/keymap'
 import { FX_KEYS } from '../keys.js'
-import { COLORS } from './theme.js'
 
 export type HelpSections = ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -55,59 +52,4 @@ export const fixedHelpNotes = (): string[] => {
     "LAG: how far behind the dry sound an app's effects play.",
     `The echo follows the tempo: ${key('tempoDown')} ${key('tempoUp')} here, or the shared one with --sync.`,
   ]
-}
-
-/**
-The help's notes: the fixed ones, how sync stands, and the problems still
-standing, so one that scrolled by can be found again.
-*/
-export const helpNotes = ({
-  syncText,
-  problems = [],
-}: {
-  syncText?: string | undefined
-  problems?: readonly string[]
-}): string[] => [
-  ...fixedHelpNotes(),
-  ...(syncText === undefined
-    ? []
-    : [`${syncText}; the echo follows the shared tempo.`]),
-  ...problems,
-]
-
-export type HelpProps = {
-  readonly width: number
-  readonly height: number
-  readonly notes?: readonly string[]
-  /**
-  The page to show. The app turns the pages, with ↑ ↓ and Page Up/Down.
-  */
-  readonly page?: number
-}
-
-/**
-How the help is laid out in this much room: its columns and pages.
-*/
-export const helpLayout = ({
-  width,
-  height,
-  notes = fixedHelpNotes(),
-}: Omit<HelpProps, 'page'>): HelpLayout =>
-  layoutHelp(helpSections(), { width, height, notes })
-
-/**
-Every key, on as many pages as the height needs.
-*/
-export default function Help({ width, height, notes, page = 0 }: HelpProps) {
-  return (
-    <HelpScreen
-      sections={helpSections()}
-      width={width}
-      height={height}
-      notes={notes ?? fixedHelpNotes()}
-      keyColor={COLORS.brand}
-      page={page}
-      isActive={false}
-    />
-  )
 }

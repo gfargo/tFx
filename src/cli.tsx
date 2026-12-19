@@ -4,18 +4,15 @@ import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
-import { render } from 'ink'
 import { Autosaver, saveProblems } from '@gfargo/tsoundkit/autosave'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { latencyProblem, settingsPath } from '@gfargo/tsoundkit/settings'
+import { keysHelpText, settingsHelpText } from '@gfargo/tsoundkit/help-text'
+import { renderApp } from '@gfargo/tsoundkit/start'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
-import {
-  detectTheme,
-  setTheme,
-  type ThemeSetting,
-} from '@gfargo/tsoundkit/theme'
+import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
@@ -74,26 +71,18 @@ const cli = readFlags(
     the reverb and echo back in time with it. A look sets the Space reverb,
     the Echo delay, the master chain and every app's sends at once.
 
-  Settings
-    Defaults for --output, --stream and --latency, "playerBuffer" (1 to 4,
-    for fewer dropouts), "theme" (auto, dark or light) and "keys" (other
-    keys for the shared actions, e.g. {"help": "h"}) can be kept in
-    ${settingsPath('tfx')}
-    as JSON, e.g. {"output": "sox"}. The sound you leave tFx on is kept in
-    ${statePath()}.
+${settingsHelpText({
+  file: settingsPath('tfx'),
+  flags: ['output', 'stream', 'latency'],
+  example: '{"output": "sox"}',
+  more: `The sound you leave tFx on is kept in ${statePath()}.`,
+})}
 
   Colors
     tFx picks dark or light colors from the terminal's background; set
     "theme" to choose. Set NO_COLOR to draw without colors. The cursor is
     then underlined.
-${helpSections()
-  .map(
-    ([title, keys]) =>
-      `\n  Keys: ${title.toLowerCase()}\n${keys
-        .map(([key, what]) => `    ${key.padEnd(17)}${what}`)
-        .join('\n')}`
-  )
-  .join('\n')}
+${keysHelpText(helpSections())}
 `,
       {
         importMeta: import.meta,
@@ -371,7 +360,7 @@ const hubCommand = async () => {
     fail('tFx is already running in another terminal')
   }
 
-  setTheme(await detectTheme({ setting: settings.theme as ThemeSetting }))
+  await applyTheme(settings.theme)
 
   const listeners = new Set<(message: AppEvent) => void>()
   const tell = (message: AppEvent) => {
@@ -423,12 +412,6 @@ const hubCommand = async () => {
     saver.change()
   }
 
-  // Ink asks the terminal about key-release support as soon as it starts;
-  // switching to raw mode early keeps the answer off the screen.
-  if (process.stdin.isTTY) {
-    process.stdin.setRawMode(true)
-  }
-
   const problems = [
     ...(settingsProblems.length > 0
       ? [`Settings: ${settingsProblems.join('; ')}`]
@@ -438,9 +421,9 @@ const hubCommand = async () => {
       : [{ text: stateProblem, short: stateShort }]),
   ]
 
-  let app: ReturnType<typeof render> | undefined
+  let app: ReturnType<typeof renderApp> | undefined
   try {
-    app = render(
+    app = renderApp(
       <App
         initial={initial}
         engine={link}
@@ -453,11 +436,8 @@ const hubCommand = async () => {
           band?.pause(suspended)
         }}
       />,
-      {
-        alternateScreen: true,
-        exitOnCtrlC: false,
-        incrementalRendering: true,
-      }
+      // TFx reads keys without the kitty keyboard protocol.
+      { kittyKeyboard: undefined }
     )
   } catch (error) {
     band?.stop()

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.1](https://github.com/gfargo/tFx/compare/v0.8.0...v0.8.1) (2026-12-19)
+
+
+### 🐞 Bug Fixes
+
+* move to tSoundKit 0.30.1, which keeps SoX fed so it never runs dry ([#32](https://github.com/gfargo/tFx/issues/32)) ([30e05a7](https://github.com/gfargo/tFx/commit/30e05a74dc2adaf916088878788fbfc0a35b3e40))
+
 ## [0.8.0](https://github.com/gfargo/tFx/compare/v0.7.0...v0.8.0) (2026-12-19)
 
 

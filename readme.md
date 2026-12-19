@@ -189,7 +189,7 @@ Every key is optional, and a flag typed on the command line wins over the file. 
 }
 ```
 
-The actions are `bringBack` (`Ctrl+Y`), `tempoDown` and `tempoUp` (`-` `=`), `tapTempo` (`0`), `help` (`?` and `/`) and `silence` (`Esc`). A key is `Enter`, `Space`, `Esc`, `Tab`, `Backspace`, `Delete`, an arrow, or a letter, digit or symbol, with `Ctrl+`, `Alt+` or `Shift+` in front; give a list, such as `["h", "?"]`, for more than one. The tempo keys still step by 5 with `Shift` on whatever key they are on. The footer and the help name the keys you chose.
+The actions are `bringBack` (`Ctrl+Y`), `tempoDown` and `tempoUp` (`-` `=`), `tapTempo` (`0`), `help` (`?` and `/`) and `silence` (`Esc`). A key is `Enter`, `Space`, `Esc`, `Tab`, `Backspace`, `Delete`, an arrow, or a letter, digit or symbol, with `Ctrl+`, `Alt+` or `Shift+` in front; give a list, such as `["h", "?"]`, for more than one. The tempo keys can't be put on a key that needs `Shift`, and they still step by 5 with `Shift` on whatever key they are on. The footer and the help name the keys you chose.
 
 Some keys can't be taken:
 
@@ -209,11 +209,11 @@ tdrums --sync   # in one terminal
 tfx --sync      # in another
 ```
 
-A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone. The header says how the link stands, such as `Sync: following tdrums`, or `Sync: off` when tFx couldn't join.
+A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone. The header says how the link stands, such as `sync: following tdrums`, or `sync: off` when tFx couldn't join.
 
 tFx picks dark or light colors from the terminal's background as it starts; set `theme` in `settings.json` to choose. Set `NO_COLOR` to draw without colors. The cursor is then underlined.
 
-If `state.json` can't be read, or a newer tFx wrote it, tFx keeps a copy as `state.json.bak`, starts from the Dub look and says so on the message line.
+If `state.json` can't be read, or a newer tFx wrote it, tFx keeps a copy next to it, named like `state.broken-20261219-120000.json`, starts from the Dub look and says so on the message line. A file from a newer tFx is left as it is, and tFx doesn't save over it.
 
 ## Sound
 

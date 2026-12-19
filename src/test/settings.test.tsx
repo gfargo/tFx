@@ -160,7 +160,11 @@ test('none of tFx’s own keys can be taken', (t) => {
   ]) {
     const { problems } = readSettings(settingsFile({ keys: { help: key } }))
     t.is(problems.length, 1, `help on ${key}`)
-    t.regex(problems[0]!, /already does ".*" in tFx, so help stays on/v, `help on ${key}`)
+    t.regex(
+      problems[0]!,
+      /already does ".*" in tFx, so help stays on/v,
+      `help on ${key}`
+    )
   }
 })
 

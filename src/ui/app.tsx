@@ -21,7 +21,7 @@ import {
 import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
-import { syncStatusChoices } from '@gfargo/tsoundkit/sync'
+import { syncWords as syncWordsFor } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import {
   CannotSuspendError,
@@ -483,11 +483,9 @@ export default function App({
   const syncWords =
     syncLink === undefined
       ? sync
-        ? ['Sync: joining']
+        ? syncWordsFor('joining')
         : undefined
-      : syncLink === 'off'
-        ? ['Sync: off']
-        : syncStatusChoices(syncLink)
+      : syncWordsFor(syncLink === 'off' ? 'off' : syncLink, { self: 'tfx' })
   const notes = helpNotes({
     syncText: syncWords?.[0],
     problems: board.recall(),

@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import anyTest from 'ava'
 import { applyKeysSetting } from '@gfargo/tsoundkit/keymap'
+import { delay, plain, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import { initialState } from '../engine/state.js'
@@ -21,24 +21,11 @@ test.afterEach.always(() => {
 })
 
 const settingsFile = (settings: unknown): string => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-settings-'))
+  const folder = temporaryFolder('tfx-settings-')
   const file = path.join(folder, 'settings.json')
   fs.writeFileSync(file, JSON.stringify(settings))
   return file
 }
-
-const plain = (text = '') =>
-  text
-    .split(String.fromCodePoint(27))
-    .map((part, index) =>
-      index === 0 ? part : part.slice(part.indexOf('m') + 1)
-    )
-    .join('')
-
-const delay = async (ms = 100) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const quietEngine: EngineLink = {
   send() {
@@ -96,10 +83,10 @@ test('a bound key shows in the footer and the help, and does the action', (t) =>
 test('the screen shows a bound key, and the key opens the help', async (t) => {
   readSettings(settingsFile({ keys: { help: 'h' } }))
   const app = render(<App initial={initialState()} engine={quietEngine} />)
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /H help/v)
   app.stdin.write('h')
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /Keys|Rack/v)
   t.regex(plain(app.lastFrame()), /pick an app or a bus/v)
   app.unmount()
@@ -123,13 +110,13 @@ test('a key that clashes is refused with a start-up problem', async (t) => {
       problems={[`Settings: ${problems.join('; ')}`]}
     />
   )
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /! Settings: "keys" in /v)
   // In full in the help's notes, on its last page.
   app.stdin.write('?')
-  await delay()
+  await delay(100)
   app.stdin.write('\u{1B}[B')
-  await delay()
+  await delay(100)
   t.regex(
     plain(app.lastFrame()).replaceAll(/\s+/gv, ' '),
     /help can't be on M/v

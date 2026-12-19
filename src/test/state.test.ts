@@ -1,8 +1,8 @@
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import test from 'ava'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
+import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   busKnobs,
   initialState,
@@ -51,10 +51,7 @@ test('turning a knob changes the setting and marks the look edited', (t) => {
 })
 
 test('saved state reads back the same', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-state-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tfx-state-', t)
   const file = path.join(folder, 'state.json')
   const state = withStrip(initialState('Lo-fi'), 'bass', {
     sendB: 0.6,
@@ -87,10 +84,7 @@ test('a broken or strange file gives the starting state', (t) => {
 })
 
 test('a file tFx can’t read is copied aside, and the problem says so', (t) => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-state-'))
-  t.teardown(() => {
-    fs.rmSync(folder, { recursive: true, force: true })
-  })
+  const folder = temporaryFolder('tfx-state-', t)
   const file = path.join(folder, 'state.json')
   fs.writeFileSync(file, '{broken')
   const broken = loadStateFile(file, initialState())

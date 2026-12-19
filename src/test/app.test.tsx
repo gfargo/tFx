@@ -1,6 +1,8 @@
 import { type SoundState } from '@gfargo/tsoundkit/header'
 import anyTest, { type ExecutionContext } from 'ava'
 import { syncMessages } from '@gfargo/tsoundkit/sync'
+import { delay, plain } from '@gfargo/tsoundkit/testing'
+import { renderSized } from '@gfargo/tsoundkit/testing/ink'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import type { Snapshot, ToEngine } from '../engine/engine.js'
@@ -12,26 +14,9 @@ import App, {
   looksLine,
   rackLayout,
 } from '../ui/app.js'
-import { renderSized } from './sized.js'
 
 // One screen at a time: the frames are timed, and many at once run slow.
 const test = anyTest.serial
-
-/**
-The frame's text without its colours and styles.
-*/
-const plain = (text = '') =>
-  text
-    .split(String.fromCodePoint(27))
-    .map((part, index) =>
-      index === 0 ? part : part.slice(part.indexOf('m') + 1)
-    )
-    .join('')
-
-const delay = async (ms = 100) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, ms)
-  })
 
 const fakeEngine = () => {
   const sent: ToEngine[] = []
@@ -59,7 +44,7 @@ const fakeEngine = () => {
 test('with no apps the rack says how to hear something', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState('Dub')} engine={link} />)
-  await delay()
+  await delay(100)
   const frame = plain(app.lastFrame())
   t.regex(frame, /tFx/v)
   t.regex(frame, /Dub/v)
@@ -81,7 +66,7 @@ test('apps that join show as rows, and keys turn their sends', async (t) => {
       }}
     />
   )
-  await delay()
+  await delay(100)
   tell({
     type: 'ready',
     output: 'sox',
@@ -91,7 +76,7 @@ test('apps that join show as rows, and keys turn their sends', async (t) => {
   })
   tell({ type: 'join', strip: 'drums', app: 'tdrums' })
   tell({ type: 'join', strip: 'bass', app: 'tbass' })
-  await delay()
+  await delay(100)
   let frame = plain(app.lastFrame())
   t.regex(frame, /drums/v)
   t.regex(frame, /bass/v)
@@ -100,7 +85,7 @@ test('apps that join show as rows, and keys turn their sends', async (t) => {
   // An app's sends are in its own row, with no panel under the buses.
   t.notRegex(frame, /drums sends/v)
   app.stdin.write(']')
-  await delay()
+  await delay(100)
   frame = plain(app.lastFrame())
   t.regex(frame, /Dub\*/v)
   t.notRegex(frame, /edited/v)
@@ -113,11 +98,11 @@ test('apps that join show as rows, and keys turn their sends', async (t) => {
 test('Tab picks a knob and ← → turn it', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState('Dub')} engine={link} />)
-  await delay()
+  await delay(100)
   app.stdin.write('\t')
-  await delay()
+  await delay(100)
   app.stdin.write('\u{1B}[C')
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /Dub\*/v)
   app.unmount()
 })
@@ -134,16 +119,16 @@ test('on an app, Tab picks its Echo send in the row and → turns it', async (t)
       }}
     />
   )
-  await delay()
+  await delay(100)
   tell({ type: 'join', strip: 'drums', app: 'tdrums' })
-  await delay()
+  await delay(100)
   // The cursor stays on Space as the app joins; ↑ goes up to it.
   app.stdin.write('\u{1B}[A')
-  await delay()
+  await delay(100)
   app.stdin.write('\t')
-  await delay()
+  await delay(100)
   app.stdin.write('\u{1B}[C')
-  await delay()
+  await delay(100)
   const last = saved.at(-1)!
   const start = initialState('Dub')
   t.is(stripOf(last, 'drums').sendA, stripOf(start, 'drums').sendA)
@@ -163,18 +148,18 @@ test('the cursor stays on its app as another leaves', async (t) => {
       }}
     />
   )
-  await delay()
+  await delay(100)
   tell({ type: 'join', strip: 'drums', app: 'tdrums' })
   tell({ type: 'join', strip: 'bass', app: 'tbass' })
-  await delay()
+  await delay(100)
   // From Space up to bass.
   app.stdin.write('\u{1B}[A')
-  await delay()
+  await delay(100)
   tell({ type: 'leave', strip: 'drums' })
   tell({ type: 'join', strip: 'keys', app: 'tpiano' })
-  await delay()
+  await delay(100)
   app.stdin.write(']')
-  await delay()
+  await delay(100)
   const last = saved.at(-1)!
   const start = initialState('Dub')
   t.true(stripOf(last, 'bass').sendA > stripOf(start, 'bass').sendA)
@@ -185,18 +170,18 @@ test('the cursor stays on its app as another leaves', async (t) => {
 test('a look key that replaces your changes says so, and Ctrl+Y brings them back', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState('Dub')} engine={link} />)
-  await delay()
+  await delay(100)
   app.stdin.write('\t')
-  await delay()
+  await delay(100)
   app.stdin.write(']')
-  await delay()
+  await delay(100)
   app.stdin.write('5')
-  await delay()
+  await delay(100)
   let frame = plain(app.lastFrame())
   t.regex(frame, /Wash replaced your changed Dub; Ctrl\+Y brings it back/v)
   t.notRegex(frame, /Wash\*/v)
   app.stdin.write('\u{19}')
-  await delay()
+  await delay(100)
   frame = plain(app.lastFrame())
   t.regex(frame, /Dub\*/v)
   t.regex(frame, /Brought back your changed Dub/v)
@@ -206,13 +191,13 @@ test('a look key that replaces your changes says so, and Ctrl+Y brings them back
 test('a mute isn’t an edit to the look', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App initial={initialState('Dub')} engine={link} />)
-  await delay()
+  await delay(100)
   tell({ type: 'join', strip: 'drums', app: 'tdrums' })
-  await delay()
+  await delay(100)
   app.stdin.write('\u{1B}[A')
-  await delay()
+  await delay(100)
   app.stdin.write('m')
-  await delay()
+  await delay(100)
   const frame = plain(app.lastFrame())
   t.regex(frame, /muted/v)
   t.notRegex(frame, /Dub\*/v)
@@ -222,9 +207,9 @@ test('a mute isn’t an edit to the look', async (t) => {
 test('the help lists the new keys and says R keeps mutes', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   app.stdin.write('?')
-  await delay()
+  await delay(100)
   const frame = plain(app.lastFrame())
   t.regex(frame, /Shift\+Tab/v)
   t.regex(frame, /muted apps/v)
@@ -235,12 +220,12 @@ test('the help lists the new keys and says R keeps mutes', async (t) => {
 test('a look key changes the look', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState('Dub')} engine={link} />)
-  await delay()
+  await delay(100)
   app.stdin.write('5')
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /Wash/v)
   app.stdin.write(',')
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /Lo-fi/v)
   app.unmount()
 })
@@ -248,12 +233,12 @@ test('a look key changes the look', async (t) => {
 test('the help lists the keys and closes again', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   app.stdin.write('?')
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /jump to a look/v)
   app.stdin.write('?')
-  await delay()
+  await delay(100)
   t.notRegex(plain(app.lastFrame()), /jump to a look/v)
   app.unmount()
 })
@@ -261,9 +246,9 @@ test('the help lists the keys and closes again', async (t) => {
 test('a hub that couldn’t start says why', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   tell({ type: 'failed', reason: 'tFx is already running' })
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /already running/v)
   app.unmount()
 })
@@ -291,7 +276,7 @@ for (const [columns, rows] of [
       columns,
       rows
     )
-    await delay()
+    await delay(100)
     tell({
       type: 'failed',
       reason:
@@ -301,9 +286,9 @@ for (const [columns, rows] of [
       tell({ type: 'join', strip: name, app: name })
     }
 
-    await delay()
+    await delay(100)
     // The cursor stayed on Space as the apps joined; down to Echo.
-    await screen.type('\u{1B}[B')
+    await screen.press('\u{1B}[B')
     let lines = screen.lines()
     t.true(lines.length <= rows, screen.frame())
     t.regex(lines[0]!, /tFx/v)
@@ -315,7 +300,7 @@ for (const [columns, rows] of [
     t.regex(screen.frame(), /\+\d+ more/v)
     t.regex(lines.at(-1)!, /\? help/v)
     // Back up to the first app: still fits, and that app shows.
-    await screen.type(...Array.from({ length: 20 }, () => '\u{1B}[A'))
+    await screen.press(...Array.from({ length: 20 }, () => '\u{1B}[A'))
     lines = screen.lines()
     t.true(lines.length <= rows, screen.frame())
     t.regex(screen.frame(), /▸ app1 /v)
@@ -364,10 +349,10 @@ test('a window too small says so, and the keys behind it rest', async (t) => {
     40,
     10
   )
-  await delay()
+  await delay(100)
   t.regex(screen.frame(), /tFx needs a bigger window/v)
   t.regex(screen.frame(), /The effects keep playing/v)
-  await screen.type('5')
+  await screen.press('5')
   t.is(saved.length, 0)
   screen.unmount()
 })
@@ -393,7 +378,7 @@ test('a narrow look line keeps the numbers and the current name', (t) => {
 test('the shared beat says when tFx couldn’t join it', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App sync initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /sync: joining/v)
   tell({ type: 'sync', link: 'off' })
   tell({
@@ -402,7 +387,7 @@ test('the shared beat says when tFx couldn’t join it', async (t) => {
     text: `${syncMessages.unreachable('tFx')} (nope)`,
     short: syncMessages.unreachable('tFx'),
   })
-  await delay()
+  await delay(100)
   const frame = plain(app.lastFrame())
   t.regex(frame, /sync: off/v)
   t.regex(
@@ -415,7 +400,7 @@ test('the shared beat says when tFx couldn’t join it', async (t) => {
 test('a player that gives up shows in the header, and its problem stays until Esc', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   tell({
     type: 'ready',
     output: 'sox',
@@ -429,7 +414,7 @@ test('a player that gives up shows in the header, and its problem stays until Es
     output: 'off',
     sound: { player: 'sox', failed: true },
   })
-  await delay()
+  await delay(100)
   let frame = plain(app.lastFrame())
   t.regex(frame, /sound: sox failed/v)
   t.regex(frame, /! sox stopped/v)
@@ -456,9 +441,9 @@ const soundHeader = async (
 ) => {
   const { link, tell } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   tell({ type: 'ready', output: 'off', sound, problems: [], address: 'x' })
-  await delay()
+  await delay(100)
   const frame = plain(app.lastFrame())
   t.regex(frame, expected)
   t.notRegex(frame, other)
@@ -476,7 +461,7 @@ test('the header says sound: no player when none was found', async (t) => {
 test('a player that works says nothing in the header', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   tell({
     type: 'ready',
     output: 'sox',
@@ -484,7 +469,7 @@ test('a player that works says nothing in the header', async (t) => {
     problems: [],
     address: 'x',
   })
-  await delay()
+  await delay(100)
   t.notRegex(plain(app.lastFrame()), /sound:/v)
   app.unmount()
 })
@@ -500,13 +485,13 @@ test('start-up problems show and are kept in the help', async (t) => {
       ]}
     />
   )
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /! state\.json/v)
   app.stdin.write('?')
-  await delay()
+  await delay(100)
   // The notes are on the help's last page; ↓ turns to it.
   app.stdin.write('\u{1B}[B')
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /state\.broken-/v)
   app.unmount()
 })
@@ -514,10 +499,10 @@ test('start-up problems show and are kept in the help', async (t) => {
 test('a demo band that stops says so', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App demo initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /demo band is joining/v)
   tell({ type: 'demoStopped', reason: 'The demo band stopped (exit 1): boom' })
-  await delay()
+  await delay(100)
   const frame = plain(app.lastFrame())
   t.regex(frame, /demo band stopped/v)
   t.regex(frame, /! The demo band stopped \(exit 1\): boom/v)
@@ -528,7 +513,7 @@ test('a demo band that stops says so', async (t) => {
 test('effects in time show nothing in LAG; late ones show how late', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
-  await delay()
+  await delay(100)
   tell({ type: 'join', strip: 'drums', app: 'tdrums' })
   tell({ type: 'join', strip: 'bass', app: 'tbass' })
   const snapshot: Snapshot = {
@@ -536,7 +521,7 @@ test('effects in time show nothing in LAG; late ones show how late', async (t) =
     meters: { space: 0.2, echo: 0.2, master: 1.2 },
   }
   tell({ type: 'snapshot', snapshot })
-  await delay()
+  await delay(100)
   const frame = plain(app.lastFrame())
   t.notRegex(frame, /in time/v)
   t.regex(frame, /\+12 ms/v)
@@ -547,7 +532,7 @@ test('effects in time show nothing in LAG; late ones show how late', async (t) =
 test('a bus’s settings go on to a second page of knobs', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState('Wash')} engine={link} />)
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /Space bus {2}1\/\d/v)
   for (let index = 0; index < 4; index++) {
     app.stdin.write('\t')
@@ -555,7 +540,7 @@ test('a bus’s settings go on to a second page of knobs', async (t) => {
     await delay(30)
   }
 
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /Space bus {2}2\/\d/v)
   app.unmount()
 })
@@ -572,16 +557,16 @@ test('with the help open, ↑ ↓ don’t move the Rack behind it', async (t) =>
       }}
     />
   )
-  await delay()
+  await delay(100)
   app.stdin.write('?')
-  await delay()
+  await delay(100)
   app.stdin.write('\u{1B}[B')
   app.stdin.write(']')
   app.stdin.write('5')
-  await delay()
+  await delay(100)
   t.is(saved.length, 0)
   app.stdin.write('\u{1B}')
-  await delay()
+  await delay(100)
   t.regex(plain(app.lastFrame()), /BUS/v)
   app.unmount()
 })

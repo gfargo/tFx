@@ -1,9 +1,9 @@
 import { spawn } from 'node:child_process'
 import fs from 'node:fs'
-import os from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import test from 'ava'
+import { eventually, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   AlreadyRunningError,
   type Connection,
@@ -24,7 +24,7 @@ test.after.always(() => {
 })
 
 const address = () => {
-  const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-link-'))
+  const folder = temporaryFolder('tfx-link-')
   folders.push(folder)
   return path.join(folder, 'tfx.sock')
 }
@@ -33,16 +33,8 @@ const ignore = () => undefined
 const quiet = { onJoin: ignore, onAudio: ignore, onLeave: ignore }
 
 const until = async (check: () => boolean, ms = 3000) => {
-  const start = Date.now()
-  while (!check()) {
-    if (Date.now() - start > ms) {
-      throw new Error('timed out')
-    }
-
-    // eslint-disable-next-line no-await-in-loop
-    await new Promise((resolve) => {
-      setTimeout(resolve, 10)
-    })
+  if (!(await eventually(check, { ms }))) {
+    throw new Error('timed out')
   }
 }
 

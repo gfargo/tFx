@@ -75,6 +75,7 @@ ${settingsHelpText({
   file: settingsPath('tfx'),
   flags: ['output', 'stream', 'latency'],
   example: '{"output": "sox"}',
+  keysExample: { action: 'help', key: 'h' },
   more: `The sound you leave tFx on is kept in ${statePath()}.`,
 })}
 

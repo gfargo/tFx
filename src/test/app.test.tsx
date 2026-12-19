@@ -1,4 +1,5 @@
-import anyTest from 'ava'
+import { type SoundState } from '@gfargo/tsoundkit/header'
+import anyTest, { type ExecutionContext } from 'ava'
 import { syncMessages } from '@gfargo/tsoundkit/sync'
 import { render } from 'ink-testing-library'
 import React from 'react'
@@ -447,27 +448,29 @@ test('a player that gives up shows in the header, and its problem stays until Es
   app.unmount()
 })
 
-test('the header says sound: off for --output none, and no player when none was found', async (t) => {
-  for (const [sound, expected, other] of [
-    [{ off: true }, /sound: off/v, /sound: no player/v],
-    [{ noPlayer: true }, /sound: no player/v, /sound: off/v],
-  ] as const) {
-    const { link, tell } = fakeEngine()
-    const app = render(<App initial={initialState()} engine={link} />)
-    await delay()
-    tell({
-      type: 'ready',
-      output: 'off',
-      sound,
-      problems: [],
-      address: 'x',
-    })
-    await delay()
-    const frame = plain(app.lastFrame())
-    t.regex(frame, expected)
-    t.notRegex(frame, other)
-    app.unmount()
-  }
+const soundHeader = async (
+  t: ExecutionContext,
+  sound: SoundState,
+  expected: RegExp,
+  other: RegExp
+) => {
+  const { link, tell } = fakeEngine()
+  const app = render(<App initial={initialState()} engine={link} />)
+  await delay()
+  tell({ type: 'ready', output: 'off', sound, problems: [], address: 'x' })
+  await delay()
+  const frame = plain(app.lastFrame())
+  t.regex(frame, expected)
+  t.notRegex(frame, other)
+  app.unmount()
+}
+
+test('the header says sound: off for --output none', async (t) => {
+  await soundHeader(t, { off: true }, /sound: off/v, /sound: no player/v)
+})
+
+test('the header says sound: no player when none was found', async (t) => {
+  await soundHeader(t, { noPlayer: true }, /sound: no player/v, /sound: off/v)
 })
 
 test('a player that works says nothing in the header', async (t) => {

@@ -1,6 +1,6 @@
 import { DEFAULT_PATCH, type Patch } from '@gfargo/tsoundkit/patches'
 import type { Renderer } from '@gfargo/tsoundkit/stream'
-import { joinSync, syncMessages, type SyncLink } from '@gfargo/tsoundkit/sync'
+import { joinSync, type SyncLink } from '@gfargo/tsoundkit/sync'
 import { PolySynth } from '@gfargo/tsoundkit/synth'
 import { CHANNELS, SAMPLE_RATE } from './engine/mixer.js'
 import { sharedClock } from './link/protocol.js'
@@ -365,7 +365,8 @@ export const runDemo = async (
         band.tempo = grid.tempo
       })
     } catch {
-      syncProblem = syncMessages.unreachable('The demo band')
+      syncProblem =
+        "Couldn't reach the other apps to sync, so the demo band plays on its own"
     }
   }
 

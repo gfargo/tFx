@@ -7,7 +7,6 @@ import { fileURLToPath } from 'node:url'
 import { render } from 'ink'
 import { Autosaver } from '@gfargo/tsoundkit/autosave'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
-import { launchProblem } from '@gfargo/tsoundkit/launch'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { latencyProblem, settingsPath } from '@gfargo/tsoundkit/settings'
@@ -17,6 +16,7 @@ import {
   setTheme,
   type ThemeSetting,
 } from '@gfargo/tsoundkit/theme'
+import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
 import { runDemo } from './demo.js'
@@ -42,8 +42,10 @@ import App, { type AppEvent, type EngineLink } from './ui/app.js'
 import { helpSections } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
-const cli = meow(
-  `
+const cli = readFlags(
+  () =>
+    meow(
+      `
   Usage
     $ tfx                       Open the effects hub
     $ tfx --demo                Open it with a demo band playing through it
@@ -93,10 +95,12 @@ ${helpSections()
   )
   .join('\n')}
 `,
-  {
-    importMeta: import.meta,
-    flags: FLAGS,
-  }
+      {
+        importMeta: import.meta,
+        flags: FLAGS,
+      }
+    ),
+  LAUNCH
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
@@ -126,15 +130,7 @@ if (look === undefined && cli.flags.look !== undefined) {
 
 // Checked after the flags, so a mistyped flag in a script is named as such
 // rather than as a missing terminal.
-const launch = launchProblem({
-  ...LAUNCH,
-  words: process.argv.slice(2),
-  stdinIsTerminal: process.stdin.isTTY === true,
-  stdoutIsTerminal: process.stdout.isTTY === true,
-})
-if (launch !== undefined) {
-  fail(launch)
-}
+checkTerminal(LAUNCH)
 
 const { settings, problems: settingsProblems } = readSettings()
 const outputOptions = {

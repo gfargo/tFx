@@ -148,6 +148,8 @@ tfx render loop.wav wet.wav --tempo 90 # name the file, and set the tempo the ec
 --force        With render: replace the file if it already exists
 ```
 
+A flag tFx doesn't have, or one given twice, stops it with one line saying so and exit code 2, so a typo in a script doesn't go unnoticed. `--help` prints the help wherever it is on the line.
+
 The sound you leave tFx on is saved to `state.json` in your config folder (`~/.config/tfx` on Linux, `~/Library/Application Support/tfx` on macOS, `%APPDATA%\tfx` on Windows).
 
 ### Settings

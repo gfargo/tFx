@@ -1,6 +1,6 @@
 import { DEFAULT_PATCH, type Patch } from '@gfargo/tsoundkit/patches'
 import type { Renderer } from '@gfargo/tsoundkit/stream'
-import { joinSync, type SyncLink } from '@gfargo/tsoundkit/sync'
+import { joinSync, syncMessages, type SyncLink } from '@gfargo/tsoundkit/sync'
 import { PolySynth } from '@gfargo/tsoundkit/synth'
 import { CHANNELS, SAMPLE_RATE } from './engine/mixer.js'
 import { sharedClock } from './link/protocol.js'
@@ -364,8 +364,8 @@ export const runDemo = async (
       stopListening = link.onChange(({ grid }) => {
         band.tempo = grid.tempo
       })
-    } catch (error) {
-      syncProblem = `Couldn't join the other apps: ${(error as Error).message ?? error}`
+    } catch {
+      syncProblem = syncMessages.unreachable('The demo band')
     }
   }
 

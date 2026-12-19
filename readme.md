@@ -209,7 +209,7 @@ tdrums --sync   # in one terminal
 tfx --sync      # in another
 ```
 
-A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone. The header says how the link stands, such as `sync: following tdrums`, or `sync: off` when tFx couldn't join.
+A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone. The header says how the link stands, such as `sync: following tdrums`, or `sync: off` when tFx couldn't join. Then a problem on the message line says "Couldn't reach the other apps to sync, so tFx plays on its own", with the reason after it, and the help keeps the whole text.
 
 tFx picks dark or light colors from the terminal's background as it starts; set `theme` in `settings.json` to choose. Set `NO_COLOR` to draw without colors. The cursor is then underlined.
 
@@ -222,7 +222,7 @@ tFx streams its audio to one long-running player. It looks for one of these on y
 - `pacat` (PulseAudio and PipeWire) or `aplay` (ALSA) on Linux
 - `play` from SoX, or `ffplay`, anywhere
 
-With none of them, tFx still runs, says so when it starts, and the header says `sound: no player`. The header says nothing about the sound while a player works; if the player stops for good, it says `sound: off`. To use another player, pass a command that reads raw 16-bit little-endian audio from stdin:
+With none of them, tFx still runs, says how to install SoX when it starts, and the header says `sound: no player`. The header says nothing about the sound while a player works; if the player stops for good, it says `sound: failed`, and `--output none` says `sound: off`. To use another player, pass a command that reads raw 16-bit little-endian audio from stdin:
 
 ```bash
 tfx --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"

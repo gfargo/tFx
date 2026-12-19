@@ -420,7 +420,10 @@ export default function App({
           }
 
           case 'problem': {
-            board.problem(event.text, { id: event.id ?? event.text })
+            board.problem(event.text, {
+              id: event.id ?? event.text,
+              ...(event.short !== undefined && { short: event.short }),
+            })
             break
           }
 

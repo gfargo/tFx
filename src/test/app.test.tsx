@@ -1,4 +1,5 @@
 import anyTest from 'ava'
+import { syncMessages } from '@gfargo/tsoundkit/sync'
 import { render } from 'ink-testing-library'
 import React from 'react'
 import type { Snapshot, ToEngine } from '../engine/engine.js'
@@ -397,12 +398,16 @@ test('the shared beat says when tFx couldn’t join it', async (t) => {
   tell({
     type: 'problem',
     id: 'sync',
-    text: "Couldn't join the other apps' beat: nope",
+    text: `${syncMessages.unreachable('tFx')} (nope)`,
+    short: syncMessages.unreachable('tFx'),
   })
   await delay()
   const frame = plain(app.lastFrame())
   t.regex(frame, /sync: off/v)
-  t.regex(frame, /! Couldn't join/v)
+  t.regex(
+    frame,
+    /! Couldn't reach the other apps to sync, so tFx plays on its own \(nope\)/v
+  )
   app.unmount()
 })
 
@@ -439,6 +444,45 @@ test('a player that gives up shows in the header, and its problem stays until Es
   frame = plain(app.lastFrame())
   t.notRegex(frame, /! sox stopped/v)
   t.regex(frame, /sound: failed/v)
+  app.unmount()
+})
+
+test('the header says sound: off for --output none, and no player when none was found', async (t) => {
+  for (const [sound, expected, other] of [
+    [{ off: true }, /sound: off/v, /sound: no player/v],
+    [{ noPlayer: true }, /sound: no player/v, /sound: off/v],
+  ] as const) {
+    const { link, tell } = fakeEngine()
+    const app = render(<App initial={initialState()} engine={link} />)
+    await delay()
+    tell({
+      type: 'ready',
+      output: 'off',
+      sound,
+      problems: [],
+      address: 'x',
+    })
+    await delay()
+    const frame = plain(app.lastFrame())
+    t.regex(frame, expected)
+    t.notRegex(frame, other)
+    app.unmount()
+  }
+})
+
+test('a player that works says nothing in the header', async (t) => {
+  const { link, tell } = fakeEngine()
+  const app = render(<App initial={initialState()} engine={link} />)
+  await delay()
+  tell({
+    type: 'ready',
+    output: 'sox',
+    sound: { player: 'sox' },
+    problems: [],
+    address: 'x',
+  })
+  await delay()
+  t.notRegex(plain(app.lastFrame()), /sound:/v)
   app.unmount()
 })
 

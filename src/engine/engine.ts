@@ -1,5 +1,5 @@
 import type { SoundState } from '@gfargo/tsoundkit/header'
-import { joinSync, type SyncLink } from '@gfargo/tsoundkit/sync'
+import { joinSync, syncMessages, type SyncLink } from '@gfargo/tsoundkit/sync'
 import { fxAddress, sharedClock } from '../link/protocol.js'
 import {
   openOutput,
@@ -67,7 +67,7 @@ export type FromEngine =
   Something wrong. `id` names what it is about, so a later message can
   replace it.
   */
-  | { type: 'problem'; text: string; id?: string }
+  | { type: 'problem'; text: string; id?: string; short?: string }
 
 export type SyncState = Pick<SyncLink, 'role' | 'apps'>
 
@@ -316,7 +316,9 @@ export class FxEngine {
       this.post({
         type: 'problem',
         id: 'sync',
-        text: `Couldn't join the other apps' beat: ${(error as Error).message ?? error}`,
+        // The shared wording first, then why.
+        text: `${syncMessages.unreachable('tFx')} (${(error as Error).message ?? error})`,
+        short: syncMessages.unreachable('tFx'),
       })
     }
   }

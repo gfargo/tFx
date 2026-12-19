@@ -1,18 +1,21 @@
 import React from 'react'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { HelpScreen, layoutHelp, type HelpLayout } from '@gfargo/tsoundkit/ink'
-import { helpRows } from '@gfargo/tsoundkit/keymap'
+import { actionKeyLabel, helpRows } from '@gfargo/tsoundkit/keymap'
 import { FX_KEYS } from '../keys.js'
 import { COLORS } from './theme.js'
+
+export type HelpSections = ReadonlyArray<
+  readonly [string, ReadonlyArray<readonly [string, string]>]
+>
 
 /**
 Every key, grouped. The `--help` text lists them too. The App group's keys
 and words come from tSoundKit's shared map, so tempo, tap, help, Esc,
-Ctrl+Y, Ctrl+Z and Ctrl+C read the same as in the other apps.
+Ctrl+Y, Ctrl+Z and Ctrl+C read the same as in the other apps. A function,
+so it names the keys where the `keys` setting put them.
 */
-export const HELP_SECTIONS: ReadonlyArray<
-  readonly [string, ReadonlyArray<readonly [string, string]>]
-> = [
+export const helpSections = (): HelpSections => [
   [
     'Rack',
     [
@@ -40,12 +43,19 @@ export const HELP_SECTIONS: ReadonlyArray<
   ],
 ]
 
-export const HELP_NOTES = [
-  'Each app plays its own dry sound and sends a copy; tFx plays the reverb and echo in time with it.',
-  'A changed look shows *. R puts it back (mutes stay); Ctrl+Y brings back a look a key replaced.',
-  "LAG: how far behind the dry sound an app's effects play.",
-  'The echo follows the tempo: - = here, or the shared one with --sync.',
-]
+/**
+The help's fixed notes, with the keys where the `keys` setting put them.
+*/
+export const fixedHelpNotes = (): string[] => {
+  const key = (action: 'bringBack' | 'tempoDown' | 'tempoUp') =>
+    actionKeyLabel(FX_KEYS, action, { first: true })
+  return [
+    'Each app plays its own dry sound and sends a copy; tFx plays the reverb and echo in time with it.',
+    `A changed look shows *. R puts it back (mutes stay); ${key('bringBack')} brings back a look a key replaced.`,
+    "LAG: how far behind the dry sound an app's effects play.",
+    `The echo follows the tempo: ${key('tempoDown')} ${key('tempoUp')} here, or the shared one with --sync.`,
+  ]
+}
 
 /**
 The help's notes: the fixed ones, how sync stands, and the problems still
@@ -58,7 +68,7 @@ export const helpNotes = ({
   syncText?: string | undefined
   problems?: readonly string[]
 }): string[] => [
-  ...HELP_NOTES,
+  ...fixedHelpNotes(),
   ...(syncText === undefined
     ? []
     : [`${syncText}; the echo follows the shared tempo.`]),
@@ -81,25 +91,20 @@ How the help is laid out in this much room: its columns and pages.
 export const helpLayout = ({
   width,
   height,
-  notes = HELP_NOTES,
+  notes = fixedHelpNotes(),
 }: Omit<HelpProps, 'page'>): HelpLayout =>
-  layoutHelp(HELP_SECTIONS, { width, height, notes })
+  layoutHelp(helpSections(), { width, height, notes })
 
 /**
 Every key, on as many pages as the height needs.
 */
-export default function Help({
-  width,
-  height,
-  notes = HELP_NOTES,
-  page = 0,
-}: HelpProps) {
+export default function Help({ width, height, notes, page = 0 }: HelpProps) {
   return (
     <HelpScreen
-      sections={HELP_SECTIONS}
+      sections={helpSections()}
       width={width}
       height={height}
-      notes={notes}
+      notes={notes ?? fixedHelpNotes()}
       keyColor={COLORS.brand}
       page={page}
       isActive={false}

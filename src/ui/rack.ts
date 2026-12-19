@@ -1,4 +1,10 @@
+import type { Key } from 'ink'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
+import {
+  actionFor as sharedAction,
+  type SharedAction,
+} from '@gfargo/tsoundkit/keymap'
+import { normalizeKey } from '@gfargo/tsoundkit/keys'
 import {
   type BusKnob,
   type BusName,
@@ -16,6 +22,7 @@ import {
   valueText,
   withStrip,
 } from '../engine/state.js'
+import { FX_KEYS } from '../keys.js'
 import { percent } from './theme.js'
 
 /**
@@ -166,49 +173,123 @@ export type Action =
   | { type: 'suspend' }
   | { type: 'quit' }
 
-export type Pressed = {
-  upArrow?: boolean
-  downArrow?: boolean
-  leftArrow?: boolean
-  rightArrow?: boolean
-  escape?: boolean
-  tab?: boolean
-  ctrl?: boolean
-  shift?: boolean
+/**
+A key as Ink's `useInput` gives it. Tests can leave out what they don't
+press.
+*/
+export type Pressed = Partial<Key>
+
+const NOTHING_PRESSED: Key = {
+  upArrow: false,
+  downArrow: false,
+  leftArrow: false,
+  rightArrow: false,
+  pageDown: false,
+  pageUp: false,
+  home: false,
+  end: false,
+  return: false,
+  escape: false,
+  ctrl: false,
+  shift: false,
+  tab: false,
+  backspace: false,
+  delete: false,
+  meta: false,
+  super: false,
+  hyper: false,
+  capsLock: false,
+  numLock: false,
 }
 
-export const actionFor = (input: string, key: Pressed): Action | undefined => {
-  if (key.ctrl) {
-    if (input === 'c') {
-      return { type: 'quit' }
+/**
+What a shared action does in tFx. The tempo keys step by 5 with Shift, on
+whatever key the `keys` setting put them.
+*/
+const sharedActionOf = (
+  action: SharedAction,
+  shift: boolean
+): Action | undefined => {
+  switch (action) {
+    case 'tempoDown':
+    case 'tempoUp': {
+      const step = shift ? 5 : 1
+      return { type: 'tempo', step: action === 'tempoDown' ? -step : step }
     }
 
-    if (input === 'y') {
+    case 'tapTempo': {
+      return { type: 'tap' }
+    }
+
+    case 'bringBack': {
       return { type: 'bringBack' }
     }
 
-    return input === 'z' ? { type: 'suspend' } : undefined
+    case 'silence': {
+      return { type: 'panic' }
+    }
+
+    case 'help': {
+      return { type: 'help' }
+    }
+
+    case 'suspend': {
+      return { type: 'suspend' }
+    }
+
+    case 'quit': {
+      return { type: 'quit' }
+    }
+
+    // FX_KEYS has none of these.
+    case 'record':
+    case 'playStop':
+    case 'takeBackNote':
+    case 'takeBackLayer':
+    case 'clear':
+    case 'click':
+    case 'quantize':
+    case 'snapLoop':
+    case 'exportMidi':
+    case 'sampleSets': {
+      return undefined
+    }
+  }
+}
+
+export const actionFor = (
+  input: string,
+  pressed: Pressed
+): Action | undefined => {
+  const key = { ...NOTHING_PRESSED, ...pressed }
+  // The shared keys first, from FX_KEYS as the keys setting left it, so Esc,
+  // Ctrl+Y, Ctrl+Z, Ctrl+C, help and the tempo keys are where the user put
+  // them. The setting can't put one on any of tFx's own keys below.
+  const press = normalizeKey(input, key, { keepDelete: true })
+  const shared = sharedAction(FX_KEYS, press)
+  if (shared !== undefined) {
+    return sharedActionOf(shared, press.shift)
   }
 
-  if (key.upArrow === true || key.downArrow === true) {
+  if (key.ctrl) {
+    return undefined
+  }
+
+  if (key.upArrow || key.downArrow) {
     return { type: 'row', step: key.upArrow ? -1 : 1 }
   }
 
-  if (key.leftArrow === true || key.rightArrow === true) {
+  if (key.leftArrow || key.rightArrow) {
     return {
       type: 'turn',
       steps: key.leftArrow ? -1 : 1,
-      big: key.shift === true,
+      big: key.shift,
     }
   }
 
   // Tab picks the next knob, Shift+Tab the previous, as in tBand and tSynth.
-  if (key.tab === true) {
+  if (key.tab) {
     return { type: 'knob', step: key.shift ? -1 : 1 }
-  }
-
-  if (key.escape) {
-    return { type: 'panic' }
   }
 
   const digit = /^[1-9]$/v.test(input) ? Number(input) : 0
@@ -242,25 +323,6 @@ export const actionFor = (input: string, key: Pressed): Action | undefined => {
     case 'r':
     case 'R': {
       return { type: 'reset' }
-    }
-
-    case '-':
-    case '=': {
-      return { type: 'tempo', step: input === '-' ? -1 : 1 }
-    }
-
-    case '_':
-    case '+': {
-      return { type: 'tempo', step: input === '_' ? -5 : 5 }
-    }
-
-    case '0': {
-      return { type: 'tap' }
-    }
-
-    case '?':
-    case '/': {
-      return { type: 'help' }
     }
 
     default: {

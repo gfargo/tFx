@@ -10,19 +10,11 @@ import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { launchProblem } from '@gfargo/tsoundkit/launch'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { commandProblem } from '@gfargo/tsoundkit/players'
-import {
-  latencyProblem,
-  loadSettings,
-  oneOfCheck,
-  settingsPath,
-  SHARED_SETTING_CHECKS,
-  SHARED_SETTINGS,
-} from '@gfargo/tsoundkit/settings'
+import { latencyProblem, settingsPath } from '@gfargo/tsoundkit/settings'
 import { runUntilExit } from '@gfargo/tsoundkit/terminal'
 import {
   detectTheme,
   setTheme,
-  THEME_SETTINGS,
   type ThemeSetting,
 } from '@gfargo/tsoundkit/theme'
 import meow from 'meow'
@@ -45,8 +37,9 @@ import { FLAGS, LAUNCH } from './flags.js'
 import { fxAddress } from './link/protocol.js'
 import { outputNameProblem } from './output.js'
 import { renderFile } from './render.js'
+import { readSettings } from './settings.js'
 import App, { type AppEvent, type EngineLink } from './ui/app.js'
-import { HELP_SECTIONS } from './ui/help.js'
+import { helpSections } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
 const cli = meow(
@@ -80,8 +73,9 @@ const cli = meow(
     the Echo delay, the master chain and every app's sends at once.
 
   Settings
-    Defaults for --output, --stream and --latency, and "theme" (auto, dark
-    or light), can be kept in
+    Defaults for --output, --stream and --latency, "playerBuffer" (1 to 4,
+    for fewer dropouts), "theme" (auto, dark or light) and "keys" (other
+    keys for the shared actions, e.g. {"help": "h"}) can be kept in
     ${settingsPath('tfx')}
     as JSON, e.g. {"output": "sox"}. The sound you leave tFx on is kept in
     ${statePath()}.
@@ -90,12 +84,14 @@ const cli = meow(
     tFx picks dark or light colors from the terminal's background; set
     "theme" to choose. Set NO_COLOR to draw without colors. The cursor is
     then underlined.
-${HELP_SECTIONS.map(
-  ([title, keys]) =>
-    `\n  Keys: ${title.toLowerCase()}\n${keys
-      .map(([key, what]) => `    ${key.padEnd(17)}${what}`)
-      .join('\n')}`
-).join('\n')}
+${helpSections()
+  .map(
+    ([title, keys]) =>
+      `\n  Keys: ${title.toLowerCase()}\n${keys
+        .map(([key, what]) => `    ${key.padEnd(17)}${what}`)
+        .join('\n')}`
+  )
+  .join('\n')}
 `,
   {
     importMeta: import.meta,
@@ -140,20 +136,16 @@ if (launch !== undefined) {
   fail(launch)
 }
 
-const { values: settings, problems: settingsProblems } = loadSettings(
-  settingsPath('tfx'),
-  { ...SHARED_SETTINGS, theme: 'string' } as const,
-  {
-    checks: { ...SHARED_SETTING_CHECKS, theme: oneOfCheck(THEME_SETTINGS) },
-  }
-)
+const { settings, problems: settingsProblems } = readSettings()
 const outputOptions = {
   prefer: cli.flags.output ?? settings.output,
   streamCommand: cli.flags.stream ?? settings.stream,
   latency: cli.flags.latency ?? settings.latency,
+  playerBuffer: settings.playerBuffer,
 }
 
 // The flag each output option comes from, to pass on to the demo band.
+// playerBuffer has no flag: the band reads it from the settings file.
 const FLAG_FOR = {
   prefer: 'output',
   streamCommand: 'stream',
@@ -296,11 +288,10 @@ const startBand = (
   stop(): void
 } => {
   const bin = fileURLToPath(new URL('bin.js', import.meta.url))
-  const passed = Object.entries(outputOptions).flatMap(([name, value]) =>
-    value === undefined
-      ? []
-      : [`--${FLAG_FOR[name as keyof typeof outputOptions]}`, String(value)]
-  )
+  const passed = Object.entries(FLAG_FOR).flatMap(([name, flag]) => {
+    const value = outputOptions[name as keyof typeof FLAG_FOR]
+    return value === undefined ? [] : [`--${flag}`, String(value)]
+  })
   const band: ChildProcess = spawn(
     process.execPath,
     [bin, 'demo', '--tempo', String(tempo), ...passed],

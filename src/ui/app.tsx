@@ -18,6 +18,7 @@ import {
   useMessages,
   wrapText,
 } from '@gfargo/tsoundkit/ink'
+import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { syncStatusChoices } from '@gfargo/tsoundkit/sync'
@@ -46,6 +47,7 @@ import {
   rememberStrip,
   stripOf,
 } from '../engine/state.js'
+import { FX_KEYS } from '../keys.js'
 import Help, { helpLayout, helpNotes } from './help.js'
 import {
   type Action,
@@ -507,15 +509,16 @@ export default function App({
 
     const after = rackRef.current.state
     replacedRef.current = before
+    const bringBackKey = keyLabel('bringBack')
     board.notice(
       after.look === before.look
-        ? `${after.look} put back; Ctrl+Y brings back your changes`
-        : `${after.look} replaced your changed ${before.look}; Ctrl+Y brings it back`,
+        ? `${after.look} put back; ${bringBackKey} brings back your changes`
+        : `${after.look} replaced your changed ${before.look}; ${bringBackKey} brings it back`,
       {
         short:
           after.look === before.look
-            ? 'Ctrl+Y brings back your changes'
-            : `Ctrl+Y brings back ${before.look}*`,
+            ? `${bringBackKey} brings back your changes`
+            : `${bringBackKey} brings back ${before.look}*`,
       }
     )
   }
@@ -627,7 +630,13 @@ export default function App({
   useInput((input, key) => {
     // Keys typed quickly, or pasted, can arrive together.
     for (const [one, oneKey] of splitKeys(input, key)) {
-      if (tooSmall && !tooSmallAllows(one, oneKey)) {
+      const action = actionFor(one, oneKey)
+      // The too-small check knows Esc; silence may be on another key here.
+      if (
+        tooSmall &&
+        !tooSmallAllows(one, oneKey) &&
+        action?.type !== 'panic'
+      ) {
         continue
       }
 
@@ -640,7 +649,6 @@ export default function App({
         continue
       }
 
-      const action = actionFor(one, oneKey)
       if (
         action !== undefined &&
         (!showHelp ||
@@ -687,7 +695,7 @@ export default function App({
           page={Math.min(helpPage, helpPages - 1)}
         />
         <Text dimColor wrap="truncate-end">
-          {helpFooterText(helpPages, width)}
+          {helpFooterText(helpPages, width, FX_KEYS)}
         </Text>
       </Box>
     )
@@ -1170,28 +1178,36 @@ function Looks(props: LooksProps) {
 }
 
 /**
+How the footer and messages write a shared action's key: the first of its
+keys, where the `keys` setting put it.
+*/
+const keyLabel = (action: SharedAction): string =>
+  actionKeyLabel(FX_KEYS, action, { first: true })
+
+/**
 The footer's keys, left to right, with the order they go in when the
 window is narrow: the lowest number goes first. "? help" always stays.
+A function, so the shared keys show where the `keys` setting put them.
 */
-const FOOTER_PARTS: ReadonlyArray<
+const footerParts = (): Array<
   readonly [keys: string, what: string, drop: number]
-> = [
+> => [
   ['↑↓', 'row', 4],
   ['Tab', 'knob', 5],
   ['←→', 'turn', 6],
   [', .', 'look', 1],
   ['M', 'mute', 3],
-  ['Esc', 'silence', 2],
-  ['Ctrl+C', 'quit', 7],
-  ['?', 'help', Infinity],
+  [keyLabel('silence'), 'silence', 2],
+  [keyLabel('quit'), 'quit', 7],
+  [keyLabel('help'), 'help', Infinity],
 ]
 
 /**
 The footer's text for a width: as many of its keys as fit, two spaces
-apart, keeping "? help".
+apart, keeping the help key.
 */
 export const footerText = (width: number): string => {
-  let parts = [...FOOTER_PARTS]
+  let parts = footerParts()
   const text = () => parts.map(([keys, what]) => `${keys} ${what}`).join('  ')
   while (cellWidth(text()) > width && parts.length > 1) {
     const lowest = Math.min(...parts.map((part) => part[2]))

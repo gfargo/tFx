@@ -161,14 +161,42 @@ To skip typing the same flags every time, put them in `settings.json` in the sam
 }
 ```
 
-| Key       | Same as     | Value                                     |
-| --------- | ----------- | ----------------------------------------- |
-| `output`  | `--output`  | A player name, or `none`                  |
-| `stream`  | `--stream`  | A command that plays raw audio from stdin |
-| `latency` | `--latency` | Output latency in seconds                 |
-| `theme`   |             | `auto` (the default), `dark` or `light`   |
+| Key            | Same as     | Value                                                               |
+| -------------- | ----------- | ------------------------------------------------------------------- |
+| `output`       | `--output`  | A player name, or `none`                                            |
+| `stream`       | `--stream`  | A command that plays raw audio from stdin                           |
+| `latency`      | `--latency` | Output latency in seconds                                           |
+| `playerBuffer` |             | How many times its usual buffer the player keeps: 1 to 4, default 1 |
+| `keys`         |             | Other keys for the shared actions (see below)                       |
+| `theme`        |             | `auto` (the default), `dark` or `light`                             |
 
-Every key is optional, and a flag typed on the command line wins over the file. tBass, tDrums, tPiano and tBand read the same keys from their own folders.
+Every key is optional, and a flag typed on the command line wins over the file. tBass, tDrums, tPiano and tBand read the same keys from their own folders. tFx streams to a player and never plays a file, so the other apps' `player` setting has no effect here, and tFx says so if it finds one.
+
+`"playerBuffer": 2` doubles the player's buffer (and the delay it adds) for fewer dropouts on a slow or busy machine. ffplay has no buffer to set, so it stays as it is.
+
+`keys` moves the actions tFx shares with the other apps to other keys:
+
+```json
+{
+  "keys": {
+    "help": "h",
+    "silence": "Ctrl+X",
+    "tempoDown": "8",
+    "tempoUp": "9"
+  }
+}
+```
+
+The actions are `bringBack` (`Ctrl+Y`), `tempoDown` and `tempoUp` (`-` `=`), `tapTempo` (`0`), `help` (`?` and `/`) and `silence` (`Esc`). A key is `Enter`, `Space`, `Esc`, `Tab`, `Backspace`, `Delete`, an arrow, or a letter, digit or symbol, with `Ctrl+`, `Alt+` or `Shift+` in front; give a list, such as `["h", "?"]`, for more than one. The tempo keys still step by 5 with `Shift` on whatever key they are on. The footer and the help name the keys you chose.
+
+Some keys can't be taken:
+
+- `quit` and `suspend` always stay on `Ctrl+C` and `Ctrl+Z`, and no other action can have those.
+- tFx's own keys stay where they are: `↑` `↓`, `Tab` and `Shift+Tab`, `←` `→` with or without `Shift`, `[` `]` `{` `}`, `,` `.`, `1`–`7`, `R` and `M`. Keys tFx doesn't use, such as `<` `>`, `8`, `9`, `Shift+1` or `Space`, are free.
+- tFx has no `record`, `playStop`, `click` or the other actions for playing and recording.
+- Function keys, Home, End and Insert can't be used, and `PgUp` `PgDn` turn the help's pages.
+
+A key that can't be used, or that another action already has, is turned down with a message when tFx starts, and that action stays on its usual key.
 
 ### Playing with tBass, tDrums, tPiano and tBand
 

@@ -135,7 +135,7 @@ checkTerminal(LAUNCH)
 const { settings, problems: settingsProblems } = readSettings()
 const outputOptions = {
   prefer: cli.flags.output ?? settings.output,
-  streamCommand: cli.flags.stream ?? settings.stream,
+  stream: cli.flags.stream ?? settings.stream,
   latency: cli.flags.latency ?? settings.latency,
   playerBuffer: settings.playerBuffer,
 }
@@ -144,12 +144,17 @@ const outputOptions = {
 // playerBuffer has no flag: the band reads it from the settings file.
 const FLAG_FOR = {
   prefer: 'output',
-  streamCommand: 'stream',
+  stream: 'stream',
   latency: 'latency',
 } as const
 
 const stateFile = statePath()
-const startState = (): { state: FxState; keep?: boolean; problem?: string } => {
+const startState = (): {
+  state: FxState
+  keep?: boolean
+  problem?: string
+  short?: string
+} => {
   const loaded = loadStateFile(stateFile, initialState())
   let { state } = loaded
   if (look !== undefined) {
@@ -162,7 +167,12 @@ const startState = (): { state: FxState; keep?: boolean; problem?: string } => {
 
   return loaded.problem === undefined
     ? { state, keep: loaded.keep }
-    : { state, keep: loaded.keep, problem: loaded.problem }
+    : {
+        state,
+        keep: loaded.keep,
+        problem: loaded.problem,
+        ...(loaded.short !== undefined && { short: loaded.short }),
+      }
 }
 
 const [command, ...words] = cli.input
@@ -230,7 +240,7 @@ const demoCommand = async () => {
     tempo: startState().state.tempo,
     sync: true,
   })
-  if (demo.problems.length > 0 && demo.output.noPlayer) {
+  if (demo.problems.length > 0 && demo.output.kind !== 'stream') {
     console.error(`Sound: ${demo.problems.join('; ')}`)
   }
 
@@ -343,7 +353,12 @@ const startBand = (
 }
 
 const hubCommand = async () => {
-  const { state: initial, keep: keepFile, problem: stateProblem } = startState()
+  const {
+    state: initial,
+    keep: keepFile,
+    problem: stateProblem,
+    short: stateShort,
+  } = startState()
   // A second tFx would fight the first for the socket and the state file,
   // so it stops before taking over the screen.
   const address = fxAddress()
@@ -418,7 +433,9 @@ const hubCommand = async () => {
     ...(settingsProblems.length > 0
       ? [`Settings: ${settingsProblems.join('; ')}`]
       : []),
-    ...(stateProblem === undefined ? [] : [stateProblem]),
+    ...(stateProblem === undefined
+      ? []
+      : [{ text: stateProblem, short: stateShort }]),
   ]
 
   let app: ReturnType<typeof render> | undefined

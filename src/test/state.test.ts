@@ -97,8 +97,13 @@ test('a file tFx can’t read is copied aside, and the problem says so', (t) => 
   t.deepEqual(broken.state, initialState())
   t.regex(
     broken.problem!,
-    /state\.json .*kept as state\.broken-\d{8}-\d{6}\.json\. Started from/v
+    /^Couldn't read the sound; the old file is kept aside as state\.broken-\d{8}-\d{6}\.json, and tFx started fresh\. .*state\.json: .*Started from the Dub look\.$/v
   )
+  t.regex(
+    broken.short!,
+    /^Couldn't read the sound; the old file is kept aside$/v
+  )
+  t.false(broken.short!.includes('/'))
   t.false(broken.keep)
   const copy = fs.readdirSync(folder).find((name) => name.includes('broken'))
   t.is(fs.readFileSync(path.join(folder, copy!), 'utf8'), '{broken')

@@ -435,7 +435,7 @@ a tFx state file is copied aside first. `problem` says so, for the screen.
 export const loadStateFile = (
   file: string,
   fallback: FxState
-): { state: FxState; keep: boolean; problem?: string } => {
+): { state: FxState; keep: boolean; problem?: string; short?: string } => {
   const loaded = loadSavedFile(file, {
     parse(text) {
       const read = readState(text, fallback)
@@ -456,6 +456,7 @@ export const loadStateFile = (
     ...(loaded.problem !== undefined && {
       problem: `${loaded.problem} Started from the ${fallback.look} look.`,
     }),
+    ...(loaded.short !== undefined && { short: loaded.short }),
   }
 }
 

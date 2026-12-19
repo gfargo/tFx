@@ -5,6 +5,7 @@ import {
   type HeaderPart,
   headerParts,
   soundPart,
+  type SoundState,
 } from '@gfargo/tsoundkit/header'
 import {
   Box,
@@ -88,6 +89,12 @@ export type EngineLink = {
   subscribe(listener: (message: AppEvent) => void): () => void
 }
 
+/**
+A problem from start-up, with the few words that show when the window is
+narrow.
+*/
+export type StartProblem = { text: string; short?: string | undefined }
+
 export type AppProps = {
   readonly initial: FxState
   readonly engine: EngineLink
@@ -99,7 +106,7 @@ export type AppProps = {
   Problems from start-up, such as a broken settings file. They stay on the
   message line until Esc, and in the help's notes.
   */
-  readonly problems?: readonly string[]
+  readonly problems?: ReadonlyArray<string | StartProblem>
   /**
   The app's messages. The command line passes its own, to show save
   problems on it.
@@ -119,7 +126,7 @@ export type AppProps = {
 
 type Sound =
   | { kind: 'starting' }
-  | { kind: 'ready'; output: string; noPlayer: boolean; gaveUp: boolean }
+  | { kind: 'ready'; sound: SoundState }
   | { kind: 'failed'; reason: string }
 
 const NO_PROBLEMS: readonly string[] = []
@@ -312,8 +319,15 @@ export default function App({
   )
 
   useEffect(() => {
-    for (const [index, text] of problems.entries()) {
-      board.problem(text, { id: `start:${index}` })
+    for (const [index, problem] of problems.entries()) {
+      const { text, short } =
+        typeof problem === 'string'
+          ? { text: problem, short: undefined }
+          : problem
+      board.problem(text, {
+        id: `start:${index}`,
+        ...(short !== undefined && { short }),
+      })
     }
     // Only the problems tFx started with.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -324,13 +338,8 @@ export default function App({
       engine.subscribe((event) => {
         switch (event.type) {
           case 'ready': {
-            setSound({
-              kind: 'ready',
-              output: event.output,
-              noPlayer: event.noPlayer,
-              gaveUp: false,
-            })
-            if (event.problems.length > 0 && event.noPlayer) {
+            setSound({ kind: 'ready', sound: event.sound })
+            if (event.problems.length > 0 && event.output === 'off') {
               board.problem(`Sound: ${event.problems.join('; ')}`, {
                 id: 'player',
               })
@@ -342,10 +351,10 @@ export default function App({
           case 'player': {
             setSound((current) =>
               current.kind === 'ready'
-                ? { ...current, output: event.output, gaveUp: event.gaveUp }
+                ? { kind: 'ready', sound: event.sound }
                 : current
             )
-            if (!event.gaveUp) {
+            if (event.sound.failed !== true) {
               board.resolve('player')
             }
 
@@ -413,7 +422,10 @@ export default function App({
           }
 
           case 'problem': {
-            board.problem(event.text, { id: event.id ?? event.text })
+            board.problem(event.text, {
+              id: event.id ?? event.text,
+              ...(event.short !== undefined && { short: event.short }),
+            })
             break
           }
 
@@ -836,12 +848,7 @@ const soundHeaderPart = (sound: Sound): HeaderPart | undefined => {
     }
 
     case 'ready': {
-      return soundPart({
-        player: sound.output,
-        off: sound.output === 'off' && !sound.noPlayer && !sound.gaveUp,
-        failed: sound.gaveUp,
-        noPlayer: sound.noPlayer,
-      })
+      return soundPart(sound.sound)
     }
 
     case 'failed': {

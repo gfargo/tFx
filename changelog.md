@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/gfargo/tFx/compare/v0.3.1...v0.4.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* key rebinding, playerBuffer and shared flags (tSoundKit 0.24) ([#22](https://github.com/gfargo/tFx/issues/22)) ([dce7da4](https://github.com/gfargo/tFx/commit/dce7da49d8aea765d5273df0db2e045e471ed4bd))
+
 ## [0.3.1](https://github.com/gfargo/tFx/compare/v0.3.0...v0.3.1) (2026-12-18)
 
 

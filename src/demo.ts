@@ -364,8 +364,9 @@ export const runDemo = async (
       stopListening = link.onChange(({ grid }) => {
         band.tempo = grid.tempo
       })
-    } catch (error) {
-      syncProblem = `Couldn't join the other apps: ${(error as Error).message ?? error}`
+    } catch {
+      syncProblem =
+        "Couldn't reach the other apps to sync, so the demo band plays on its own"
     }
   }
 

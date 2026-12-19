@@ -88,6 +88,12 @@ export type EngineLink = {
   subscribe(listener: (message: AppEvent) => void): () => void
 }
 
+/**
+A problem from start-up, with the few words that show when the window is
+narrow.
+*/
+export type StartProblem = { text: string; short?: string | undefined }
+
 export type AppProps = {
   readonly initial: FxState
   readonly engine: EngineLink
@@ -99,7 +105,7 @@ export type AppProps = {
   Problems from start-up, such as a broken settings file. They stay on the
   message line until Esc, and in the help's notes.
   */
-  readonly problems?: readonly string[]
+  readonly problems?: readonly (string | StartProblem)[]
   /**
   The app's messages. The command line passes its own, to show save
   problems on it.
@@ -312,8 +318,13 @@ export default function App({
   )
 
   useEffect(() => {
-    for (const [index, text] of problems.entries()) {
-      board.problem(text, { id: `start:${index}` })
+    for (const [index, problem] of problems.entries()) {
+      const { text, short } =
+        typeof problem === 'string' ? { text: problem, short: undefined } : problem
+      board.problem(text, {
+        id: `start:${index}`,
+        ...(short !== undefined && { short }),
+      })
     }
     // Only the problems tFx started with.
     // eslint-disable-next-line react-hooks/exhaustive-deps

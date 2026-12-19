@@ -149,7 +149,12 @@ const FLAG_FOR = {
 } as const
 
 const stateFile = statePath()
-const startState = (): { state: FxState; keep?: boolean; problem?: string } => {
+const startState = (): {
+  state: FxState
+  keep?: boolean
+  problem?: string
+  short?: string
+} => {
   const loaded = loadStateFile(stateFile, initialState())
   let { state } = loaded
   if (look !== undefined) {
@@ -162,7 +167,12 @@ const startState = (): { state: FxState; keep?: boolean; problem?: string } => {
 
   return loaded.problem === undefined
     ? { state, keep: loaded.keep }
-    : { state, keep: loaded.keep, problem: loaded.problem }
+    : {
+        state,
+        keep: loaded.keep,
+        problem: loaded.problem,
+        ...(loaded.short !== undefined && { short: loaded.short }),
+      }
 }
 
 const [command, ...words] = cli.input
@@ -343,7 +353,12 @@ const startBand = (
 }
 
 const hubCommand = async () => {
-  const { state: initial, keep: keepFile, problem: stateProblem } = startState()
+  const {
+    state: initial,
+    keep: keepFile,
+    problem: stateProblem,
+    short: stateShort,
+  } = startState()
   // A second tFx would fight the first for the socket and the state file,
   // so it stops before taking over the screen.
   const address = fxAddress()
@@ -418,7 +433,9 @@ const hubCommand = async () => {
     ...(settingsProblems.length > 0
       ? [`Settings: ${settingsProblems.join('; ')}`]
       : []),
-    ...(stateProblem === undefined ? [] : [stateProblem]),
+    ...(stateProblem === undefined
+      ? []
+      : [{ text: stateProblem, short: stateShort }]),
   ]
 
   let app: ReturnType<typeof render> | undefined

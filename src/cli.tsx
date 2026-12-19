@@ -5,7 +5,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import { render } from 'ink'
-import { Autosaver } from '@gfargo/tsoundkit/autosave'
+import { Autosaver, saveProblems } from '@gfargo/tsoundkit/autosave'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { commandProblem } from '@gfargo/tsoundkit/players'
@@ -149,7 +149,7 @@ const FLAG_FOR = {
 } as const
 
 const stateFile = statePath()
-const startState = (): { state: FxState; problem?: string } => {
+const startState = (): { state: FxState; keep?: boolean; problem?: string } => {
   const loaded = loadStateFile(stateFile, initialState())
   let { state } = loaded
   if (look !== undefined) {
@@ -161,8 +161,8 @@ const startState = (): { state: FxState; problem?: string } => {
   }
 
   return loaded.problem === undefined
-    ? { state }
-    : { state, problem: loaded.problem }
+    ? { state, keep: loaded.keep }
+    : { state, keep: loaded.keep, problem: loaded.problem }
 }
 
 const [command, ...words] = cli.input
@@ -343,7 +343,7 @@ const startBand = (
 }
 
 const hubCommand = async () => {
-  const { state: initial, problem: stateProblem } = startState()
+  const { state: initial, keep: keepFile, problem: stateProblem } = startState()
   // A second tFx would fight the first for the socket and the state file,
   // so it stops before taking over the screen.
   const address = fxAddress()
@@ -394,17 +394,13 @@ const hubCommand = async () => {
   let latest = initial
   const saver = new Autosaver({
     file: stateFile,
-    content: () => serializeState(latest),
+    // A file that couldn't be read or copied aside is left alone.
+    content: () => (keepFile ? undefined : serializeState(latest)),
     saved: stateProblem === undefined ? serializeState(initial) : undefined,
-    onError(error) {
-      board.problem(`Couldn't save to ${stateFile}: ${error.message}`, {
-        id: 'save',
-        short: "Couldn't save the sound",
-      })
-    },
-    onSave() {
-      board.resolve('save')
-    },
+    ...saveProblems(board, {
+      text: (error) => `Couldn't save to ${stateFile}: ${error.message}`,
+      short: "Couldn't save the sound",
+    }),
   })
 
   const onState = (state: FxState) => {

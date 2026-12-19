@@ -86,7 +86,7 @@ test('a broken or strange file gives the starting state', (t) => {
   t.true(serializeState(odd).endsWith('\n'))
 })
 
-test('a file tFx can’t read is kept as .bak, and the problem says so', (t) => {
+test('a file tFx can’t read is copied aside, and the problem says so', (t) => {
   const folder = fs.mkdtempSync(path.join(os.tmpdir(), 'tfx-state-'))
   t.teardown(() => {
     fs.rmSync(folder, { recursive: true, force: true })
@@ -95,10 +95,17 @@ test('a file tFx can’t read is kept as .bak, and the problem says so', (t) => 
   fs.writeFileSync(file, '{broken')
   const broken = loadStateFile(file, initialState())
   t.deepEqual(broken.state, initialState())
-  t.regex(broken.problem!, /state\.json .*kept it as state\.json\.bak/v)
-  t.is(fs.readFileSync(`${file}.bak`, 'utf8'), '{broken')
+  t.regex(
+    broken.problem!,
+    /state\.json .*kept as state\.broken-\d{8}-\d{6}\.json\. Started from/v
+  )
+  t.false(broken.keep)
+  const copy = fs.readdirSync(folder).find((name) => name.includes('broken'))
+  t.is(fs.readFileSync(path.join(folder, copy!), 'utf8'), '{broken')
   fs.writeFileSync(file, '{"version": 99}')
-  t.regex(loadStateFile(file, initialState()).problem!, /newer tFx/v)
+  const newer = loadStateFile(file, initialState())
+  t.regex(newer.problem!, /newer tFx/v)
+  t.true(newer.keep)
   fs.rmSync(file)
   t.is(loadStateFile(file, initialState()).problem, undefined)
 })

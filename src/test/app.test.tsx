@@ -392,7 +392,7 @@ test('the shared beat says when tFx couldn’t join it', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App sync initial={initialState()} engine={link} />)
   await delay()
-  t.regex(plain(app.lastFrame()), /Sync: joining/v)
+  t.regex(plain(app.lastFrame()), /sync: joining/v)
   tell({ type: 'sync', link: 'off' })
   tell({
     type: 'problem',
@@ -401,7 +401,7 @@ test('the shared beat says when tFx couldn’t join it', async (t) => {
   })
   await delay()
   const frame = plain(app.lastFrame())
-  t.regex(frame, /Sync: off/v)
+  t.regex(frame, /sync: off/v)
   t.regex(frame, /! Couldn't join/v)
   app.unmount()
 })
@@ -445,7 +445,7 @@ test('start-up problems show and are kept in the help', async (t) => {
       initial={initialState()}
       engine={link}
       problems={[
-        'state.json isn’t a tFx state file tFx can read; kept it as state.json.bak',
+        'state.json isn’t a tFx state file; kept as state.broken-20261219-120000.json.',
       ]}
     />
   )
@@ -456,7 +456,7 @@ test('start-up problems show and are kept in the help', async (t) => {
   // The notes are on the help's last page; ↓ turns to it.
   app.stdin.write('\u{1B}[B')
   await delay()
-  t.regex(plain(app.lastFrame()), /state\.json\.bak/v)
+  t.regex(plain(app.lastFrame()), /state\.broken-/v)
   app.unmount()
 })
 

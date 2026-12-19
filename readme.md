@@ -250,7 +250,7 @@ yarn spike        # the latency test in docs/latency.md
 - `src/render.ts` puts a file through a look, and `src/demo.ts` is the demo band.
 - `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes.
 - The effects, the limiter, WAV files, settings, sync and the help screen come from [tSoundKit](https://github.com/gfargo/tSoundKit).
-- `scripts/screenshots.mjs` retakes the pictures in `media` from the built app, in tmux, with nothing from your home folder. `yarn screenshots tfx-help` retakes just one.
+- `yarn screenshots` is tSoundKit's `tsoundkit-shots`: it retakes the pictures in `media` from the built app, in tmux, with nothing from your home folder, from the scenes in `scripts/scenes.mjs`. `yarn screenshots tfx-help` retakes just one, and `yarn screenshots --help` says what a scene can set.
 
 ## Releasing
 

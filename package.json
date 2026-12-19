@@ -27,7 +27,7 @@
     "lint:fix": "prettier --write . && xo --fix",
     "pretest": "yarn build",
     "test": "ava",
-    "screenshots": "node scripts/screenshots.mjs",
+    "screenshots": "tsoundkit-shots",
     "spike": "node spike/run.mjs",
     "spike:quick": "node spike/run.mjs --quick"
   },

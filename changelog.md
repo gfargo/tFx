@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.7.0](https://github.com/gfargo/tFx/compare/v0.6.0...v0.7.0) (2026-12-19)
+
+
+### 🌟 New Features
+
+* move to tSoundKit 0.28 (shared help and start-up, fixes) ([#28](https://github.com/gfargo/tFx/issues/28)) ([5f0ca66](https://github.com/gfargo/tFx/commit/5f0ca66e2e94ea4804a6c3b77bda1323468787e1))
+
 ## [0.6.0](https://github.com/gfargo/tFx/compare/v0.5.0...v0.6.0) (2026-12-19)
 
 

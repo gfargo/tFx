@@ -9,9 +9,13 @@ import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { latencyProblem, settingsPath } from '@gfargo/tsoundkit/settings'
-import { keysHelpText, settingsHelpText } from '@gfargo/tsoundkit/help-text'
+import {
+  boundKeysHelp,
+  keysHelpText,
+  settingsHelpText,
+} from '@gfargo/tsoundkit/help-text'
 import { renderApp } from '@gfargo/tsoundkit/start'
-import { runUntilExit } from '@gfargo/tsoundkit/terminal'
+import { endProcess, runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
@@ -34,15 +38,18 @@ import { FLAGS, LAUNCH } from './flags.js'
 import { fxAddress } from './link/protocol.js'
 import { outputNameProblem } from './output.js'
 import { renderFile } from './render.js'
+import { FX_KEYS, OWN_KEYS } from './keys.js'
 import { readSettings } from './settings.js'
 import App, { type AppEvent, type EngineLink } from './ui/app.js'
 import { helpSections } from './ui/help.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
-const cli = readFlags(
-  () =>
-    meow(
-      `
+/**
+The --help text. Built only for --help, once the keys setting is applied,
+so it lists the keys as the user bound them.
+*/
+const helpText = (): string =>
+  `
   Usage
     $ tfx                       Open the effects hub
     $ tfx --demo                Open it with a demo band playing through it
@@ -72,6 +79,7 @@ const cli = readFlags(
     the Echo delay, the master chain and every app's sends at once.
 
 ${settingsHelpText({
+  boundKeys: true,
   file: settingsPath('tfx'),
   flags: ['output', 'stream', 'latency'],
   example: '{"output": "sox"}',
@@ -84,13 +92,22 @@ ${settingsHelpText({
     "theme" to choose. Set NO_COLOR to draw without colors. The cursor is
     then underlined.
 ${keysHelpText(helpSections())}
-`,
-      {
-        importMeta: import.meta,
-        flags: FLAGS,
-      }
+`
+
+const cli = readFlags(
+  (_argv, help = '') =>
+    meow(help, {
+      importMeta: import.meta,
+      flags: FLAGS,
+    }),
+  {
+    ...LAUNCH,
+    help: boundKeysHelp(
+      FX_KEYS,
+      { file: settingsPath('tfx'), own: OWN_KEYS, app: 'tFx' },
+      helpText
     ),
-  LAUNCH
+  }
 )
 /* eslint-enable unicorn/no-incorrect-template-string-interpolation -- end of help text */
 
@@ -253,7 +270,7 @@ const demoCommand = async () => {
 
     stopping = true
     demo.close()
-    setTimeout(() => process.exit(code), 150)
+    endProcess(code)
   }
 
   for (const [signal, code] of [

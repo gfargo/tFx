@@ -41,7 +41,7 @@ For the best sound, install [SoX](https://sourceforge.net/projects/sox/) (`brew 
 
 tFx opens on the Rack. The top table has a row for each app sending to it: how loud it comes in, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. A bus the cursor is on shows its knobs underneath. When more apps send than the window has rows for, the list scrolls with the cursor and the heading says how many more there are (`+3 more`).
 
-![The Rack with three apps sending in the Dub look: Tab has moved the highlight to the keys' Space send, set to 27%](media/tfx-rack.svg)
+![The Rack with three apps sending in the Dub look: Tab has moved the highlight to the keys' Space send, set to 27%, and each app's LAG shown as late](media/tfx-rack.svg)
 
 `↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its two sends, right in its row: `Tab` moves the highlight between its Space and Echo percentages. For Space and Echo, they're the return level and then every setting of the effects on the bus, the main ones first, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix. A bus shows four knobs at a time; `Tab` goes on to the next page (`1/2` beside the bus's name) and round to the first again.
 

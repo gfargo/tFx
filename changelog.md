@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.4](https://github.com/gfargo/tFx/compare/v0.8.3...v0.8.4) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* quit the demo band through tSoundKit's endProcess, and list bound keys in --help ([#39](https://github.com/gfargo/tFx/issues/39)) ([0a7cf90](https://github.com/gfargo/tFx/commit/0a7cf90b2a625eaf99b506e22e85b37dc855ccd4))
+
 ## [0.8.3](https://github.com/gfargo/tFx/compare/v0.8.2...v0.8.3) (2026-12-20)
 
 

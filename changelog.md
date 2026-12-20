@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.8.2](https://github.com/gfargo/tFx/compare/v0.8.1...v0.8.2) (2026-12-20)
+
+
+### 🐞 Bug Fixes
+
+* read keys with the kitty protocol, as the other apps do ([#36](https://github.com/gfargo/tFx/issues/36)) ([337c62c](https://github.com/gfargo/tFx/commit/337c62ca0c2d80e4899f96e1fcd6a566dfa8ce5b))
+
+
+### 📝 Documentation
+
+* retake the screenshots for the current screens ([#34](https://github.com/gfargo/tFx/issues/34)) ([5a01d29](https://github.com/gfargo/tFx/commit/5a01d29de7757689a2ad11fe426ab07a01ae3f2c))
+
 ## [0.8.1](https://github.com/gfargo/tFx/compare/v0.8.0...v0.8.1) (2026-12-19)
 
 

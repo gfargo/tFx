@@ -1,5 +1,5 @@
 import { useApp, useInput, useWindowSize } from 'ink'
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useHelp } from '@gfargo/tsoundkit/app-help'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import {
@@ -256,6 +256,88 @@ export const rackLayout = ({
   return { firstApp, appRows: appLines, emptyLines: 0, panelKnobs, description }
 }
 
+/**
+The window's size, or 80 by 24 where the terminal can't say.
+*/
+const windowSize = (columns: number, rows: number) => ({
+  width: columns > 0 ? columns : 80,
+  height: rows > 0 ? rows : 24,
+})
+
+/**
+How the shared beat stands, longest wording first: what the link says, or
+"joining" until it says anything with --sync, or nothing without it.
+*/
+const syncWordsNow = (
+  link: SyncState | 'off' | undefined,
+  sync: boolean
+): readonly string[] | undefined => {
+  if (link === undefined) {
+    return sync ? syncWordsFor('joining') : undefined
+  }
+
+  return syncWordsFor(link === 'off' ? 'off' : link, { self: 'tfx' })
+}
+
+/**
+What the rack shows of its rows in a window of `width` by `height`: the
+rows, the one the cursor is on and its knobs, how wide the bars are, and
+which app rows fit.
+*/
+const rackView = ({
+  rack,
+  joined,
+  snapshot,
+  width,
+  height,
+  failureLines,
+}: {
+  rack: RackState
+  joined: ReadonlyArray<{ name: string }>
+  snapshot: Snapshot
+  width: number
+  height: number
+  failureLines: number
+}) => {
+  const rows = rackRows(joined.map((each) => each.name))
+  const row = cursorIndex(rack, rows)
+  const selected = rows[row]
+  const knobs = selected ? rowKnobs(rack.state, selected) : []
+  const knob = Math.max(0, Math.min(rack.knob, knobs.length - 1))
+  // Name, gaps, percentages and the lag column take about 42 columns; the
+  // three bars share the rest.
+  const bar = Math.max(4, Math.min(16, Math.floor((width - 44) / 3)))
+  const look = findLook(rack.state.look)
+  const strips = new Map(snapshot.strips.map((each) => [each.name, each]))
+  const appRows = rows.filter(
+    (each): each is Extract<Row, { kind: 'strip' }> => each.kind === 'strip'
+  )
+  const layout = rackLayout({
+    height,
+    apps: appRows.length,
+    cursorApp: selected?.kind === 'strip' ? row : -1,
+    busKnobs: selected?.kind === 'bus' ? knobs.length : 0,
+    extraLines: failureLines,
+  })
+  const shownApps = appRows.slice(
+    layout.firstApp,
+    layout.firstApp + layout.appRows
+  )
+  const hidden = appRows.length - shownApps.length
+  return {
+    rows,
+    selected,
+    knob,
+    bar,
+    look,
+    strips,
+    layout,
+    appRows,
+    shownApps,
+    hidden,
+  }
+}
+
 export default function App({
   initial,
   engine,
@@ -275,12 +357,15 @@ export default function App({
   const joined = joinedShown
   // The apps as of the last message, so keys see the rows as they are now.
   const joinedRef = useRef(joined)
-  const setJoined = (change: (current: Joined[]) => Joined[]) => {
+  const setJoined = useCallback((change: (current: Joined[]) => Joined[]) => {
     joinedRef.current = change(joinedRef.current)
     setJoinedShown(joinedRef.current)
-  }
+  }, [])
 
-  const rowsNow = () => rackRows(joinedRef.current.map((each) => each.name))
+  const rowsNow = useCallback(
+    () => rackRows(joinedRef.current.map((each) => each.name)),
+    []
+  )
   const [rackShown, setRackShown] = useState<RackState>(() =>
     startRack(initial, rackRows([]))
   )
@@ -288,15 +373,18 @@ export default function App({
   // The Rack as of the last key, so keys that arrive together each see
   // the one before.
   const rackRef = useRef(rack)
-  const setRack = (change: (current: RackState) => RackState) => {
-    const next = settleCursor(change(rackRef.current), rowsNow())
-    if (next === rackRef.current) {
-      return
-    }
+  const setRack = useCallback(
+    (change: (current: RackState) => RackState) => {
+      const next = settleCursor(change(rackRef.current), rowsNow())
+      if (next === rackRef.current) {
+        return
+      }
 
-    rackRef.current = next
-    setRackShown(next)
-  }
+      rackRef.current = next
+      setRackShown(next)
+    },
+    [rowsNow]
+  )
 
   const replacedRef = useRef<FxState | undefined>(undefined)
   const [snapshot, setSnapshot] = useState<Snapshot>(EMPTY)
@@ -434,7 +522,7 @@ export default function App({
           }
         }
       }),
-    [engine, board]
+    [engine, board, setJoined, setRack]
   )
 
   // "clip" shows for a moment after the master hits the limiter.
@@ -487,15 +575,9 @@ export default function App({
     onState?.(rack.state)
   }, [engine, onState, rack.state])
 
-  const width = columns > 0 ? columns : 80
-  const height = windowRows > 0 ? windowRows : 24
+  const { width, height } = windowSize(columns, windowRows)
   const tooSmall = isTooSmall({ columns, rows: windowRows }, MINIMUM)
-  const syncWords =
-    syncLink === undefined
-      ? sync
-        ? syncWordsFor('joining')
-        : undefined
-      : syncWordsFor(syncLink === 'off' ? 'off' : syncLink, { self: 'tfx' })
+  const syncWords = syncWordsNow(syncLink, sync)
   const failureLines =
     sound.kind === 'failed' ? wrapText(sound.reason, width - 2).length : 0
   const sections = useMemo(() => helpSections(), [])
@@ -703,31 +785,18 @@ export default function App({
     )
   }
 
-  const rows = rackRows(joined.map((each) => each.name))
-  const row = cursorIndex(rack, rows)
-  const selected = rows[row]
-  const knobs = selected ? rowKnobs(rack.state, selected) : []
-  const knob = Math.max(0, Math.min(rack.knob, knobs.length - 1))
-  // Name, gaps, percentages and the lag column take about 42 columns; the
-  // three bars share the rest.
-  const bar = Math.max(4, Math.min(16, Math.floor((width - 44) / 3)))
-  const look = findLook(rack.state.look)
-  const strips = new Map(snapshot.strips.map((each) => [each.name, each]))
-  const appRows = rows.filter(
-    (each): each is Extract<Row, { kind: 'strip' }> => each.kind === 'strip'
-  )
-  const layout = rackLayout({
-    height,
-    apps: appRows.length,
-    cursorApp: selected?.kind === 'strip' ? row : -1,
-    busKnobs: selected?.kind === 'bus' ? knobs.length : 0,
-    extraLines: failureLines,
-  })
-  const shownApps = appRows.slice(
-    layout.firstApp,
-    layout.firstApp + layout.appRows
-  )
-  const hidden = appRows.length - shownApps.length
+  const {
+    rows,
+    selected,
+    knob,
+    bar,
+    look,
+    strips,
+    layout,
+    appRows,
+    shownApps,
+    hidden,
+  } = rackView({ rack, joined, snapshot, width, height, failureLines })
 
   return (
     <Box flexDirection="column" paddingX={1}>

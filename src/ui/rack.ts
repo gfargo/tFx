@@ -257,11 +257,36 @@ const sharedActionOf = (
   }
 }
 
+/**
+The actions a held key repeats, in a kitty terminal as in any other: moving
+the cursor, picking a knob, turning it and the tempo, so holding sweeps.
+Everything else acts once per press, so holding M or ? doesn't flicker.
+*/
+const REPEATS = new Set<Action['type']>(['row', 'knob', 'turn', 'tempo'])
+
+/**
+What a key does. In kitty terminals (Ghostty, WezTerm, kitty) a key also
+reports its repeats and its release: a release does nothing, and a repeat
+only what `REPEATS` lists.
+*/
 export const actionFor = (
   input: string,
   pressed: Pressed
 ): Action | undefined => {
   const key = { ...NOTHING_PRESSED, ...pressed }
+  if (key.eventType === 'release') {
+    return undefined
+  }
+
+  const action = pressAction(input, key)
+  return action !== undefined &&
+    key.eventType === 'repeat' &&
+    !REPEATS.has(action.type)
+    ? undefined
+    : action
+}
+
+const pressAction = (input: string, key: Key): Action | undefined => {
   // The shared keys first, from FX_KEYS as the keys setting left it, so Esc,
   // Ctrl+Y, Ctrl+Z, Ctrl+C, help and the tempo keys are where the user put
   // them. The setting can't put one on any of tFx's own keys below.

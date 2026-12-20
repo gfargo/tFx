@@ -68,7 +68,7 @@ The LAG column is empty while the effects play right on the dry sound, and says 
 | `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)                      |
 | `Ctrl+C`                       | Quit (the sound you left on is saved)                           |
 
-The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `Tab` for the next knob, `←` `→` to turn it, `-` `=` and `0` for the tempo, `Ctrl+Y` to bring back, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`. While the help is open, the keys behind it rest.
+The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `Tab` for the next knob, `←` `→` to turn it, `-` `=` and `0` for the tempo, `Ctrl+Y` to bring back, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`. While the help is open, the keys behind it rest. Holding `↑` `↓`, `Tab`, a turn key or a tempo key keeps it going; every other key acts once per press, also in terminals that report key releases (kitty, Ghostty, WezTerm), where letting go of a key does nothing.
 
 Messages show on the line under the looks. A notice, such as what a look key replaced, fades after a few seconds. A problem, such as a player that stopped or a settings file tFx couldn't read, starts with `!` and stays until `Esc`; the help lists the ones still standing.
 

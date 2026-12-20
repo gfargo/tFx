@@ -189,3 +189,39 @@ test('a knob already at its end isn’t an edit', (t) => {
   t.is(turned.state, saved)
   t.false(turned.state.edited)
 })
+
+test('in kitty terminals a release does nothing, and only sweeps repeat', (t) => {
+  const release = { eventType: 'release' } as const
+  const repeat = { eventType: 'repeat' } as const
+  t.is(actionFor('m', release), undefined)
+  t.is(actionFor('?', release), undefined)
+  t.is(actionFor('c', { ctrl: true, ...release }), undefined)
+  t.is(actionFor('', { rightArrow: true, ...release }), undefined)
+  // Holding a sweep key sweeps…
+  t.deepEqual(actionFor('', { rightArrow: true, ...repeat }), {
+    type: 'turn',
+    steps: 1,
+    big: false,
+  })
+  t.deepEqual(actionFor('', { downArrow: true, ...repeat }), {
+    type: 'row',
+    step: 1,
+  })
+  t.deepEqual(actionFor('\t', { tab: true, ...repeat }), {
+    type: 'knob',
+    step: 1,
+  })
+  t.deepEqual(actionFor(']', repeat), { type: 'turn', steps: 1, big: false })
+  t.deepEqual(actionFor('=', repeat), { type: 'tempo', step: 1 })
+  // …the rest act once per press.
+  t.is(actionFor('m', repeat), undefined)
+  t.is(actionFor('r', repeat), undefined)
+  t.is(actionFor('.', repeat), undefined)
+  t.is(actionFor('3', repeat), undefined)
+  t.is(actionFor('?', repeat), undefined)
+  t.is(actionFor('c', { ctrl: true, ...repeat }), undefined)
+  t.deepEqual(actionFor('m', { eventType: 'press' }), { type: 'toggle' })
+  t.deepEqual(actionFor('c', { ctrl: true, eventType: 'press' }), {
+    type: 'quit',
+  })
+})

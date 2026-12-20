@@ -436,9 +436,7 @@ const hubCommand = async () => {
         onSuspend={(suspended) => {
           band?.pause(suspended)
         }}
-      />,
-      // TFx reads keys without the kitty keyboard protocol.
-      { kittyKeyboard: undefined }
+      />
     )
   } catch (error) {
     band?.stop()

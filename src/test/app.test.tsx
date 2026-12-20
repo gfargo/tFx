@@ -1,7 +1,7 @@
 import { type SoundState } from '@gfargo/tsoundkit/header'
 import anyTest, { type ExecutionContext } from 'ava'
 import { syncMessages } from '@gfargo/tsoundkit/sync'
-import { delay, plain } from '@gfargo/tsoundkit/testing'
+import { delay, kittyKey, plain } from '@gfargo/tsoundkit/testing'
 import { renderSized } from '@gfargo/tsoundkit/testing/ink'
 import { render } from 'ink-testing-library'
 import React from 'react'
@@ -569,4 +569,108 @@ test('with the help open, ↑ ↓ don’t move the Rack behind it', async (t) =>
   await delay(100)
   t.regex(plain(app.lastFrame()), /BUS/v)
   app.unmount()
+})
+
+test('kitty keys act once per press: a release or a held key doesn’t undo it', async (t) => {
+  const { link, tell } = fakeEngine()
+  const app = render(<App initial={initialState('Dub')} engine={link} />)
+  await delay(100)
+  tell({ type: 'join', strip: 'drums', app: 'tdrums' })
+  await delay(100)
+  app.stdin.write(kittyKey('Up'))
+  app.stdin.write(kittyKey('Up', 'release'))
+  await delay(100)
+  app.stdin.write(kittyKey('m'))
+  app.stdin.write(kittyKey('m', 'repeat'))
+  app.stdin.write(kittyKey('m', 'repeat'))
+  app.stdin.write(kittyKey('m', 'release'))
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /muted/v)
+  app.stdin.write(kittyKey('/', 'press', { shift: true }))
+  app.stdin.write(kittyKey('/', 'release', { shift: true }))
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /jump to a look/v)
+  app.stdin.write(kittyKey('Escape'))
+  app.stdin.write(kittyKey('Escape', 'release'))
+  await delay(100)
+  t.notRegex(plain(app.lastFrame()), /jump to a look/v)
+  app.unmount()
+})
+
+test('a held arrow keeps turning the knob in kitty terminals', async (t) => {
+  const { link } = fakeEngine()
+  const app = render(<App initial={initialState('Dub')} engine={link} />)
+  await delay(100)
+  app.stdin.write('\t')
+  await delay(100)
+  const before = plain(app.lastFrame())
+  app.stdin.write(kittyKey('Right'))
+  await delay(50)
+  const once = plain(app.lastFrame())
+  app.stdin.write(kittyKey('Right', 'repeat'))
+  app.stdin.write(kittyKey('Right', 'repeat'))
+  await delay(50)
+  const held = plain(app.lastFrame())
+  app.stdin.write(kittyKey('Right', 'release'))
+  await delay(50)
+  t.not(once, before)
+  t.not(held, once)
+  t.is(plain(app.lastFrame()), held)
+  app.unmount()
+})
+
+/**
+Whether the app has exited after Ctrl+C's release, and after its press.
+*/
+const quitsOnCtrlC = async (help: boolean) => {
+  const { link } = fakeEngine()
+  let exited = false
+  // Ink unmounts the whole screen when the app exits.
+  function Watch() {
+    React.useEffect(
+      () => () => {
+        exited = true
+      },
+      []
+    )
+    return null
+  }
+
+  const app = render(
+    <>
+      <Watch />
+      <App initial={initialState('Dub')} engine={link} />
+    </>
+  )
+  await delay(100)
+  if (help) {
+    app.stdin.write('?')
+    await delay(100)
+  }
+
+  const helpShown = plain(app.lastFrame()).includes('jump to a look')
+  app.stdin.write(kittyKey('c', 'release', { ctrl: true }))
+  await delay(50)
+  const afterRelease = exited
+  app.stdin.write(kittyKey('c', 'press', { ctrl: true }))
+  await delay(50)
+  const afterPress = exited
+  app.unmount()
+  return { helpShown, afterRelease, afterPress }
+}
+
+test('Ctrl+C quits from the rack, and its release does nothing', async (t) => {
+  t.deepEqual(await quitsOnCtrlC(false), {
+    helpShown: false,
+    afterRelease: false,
+    afterPress: true,
+  })
+})
+
+test('Ctrl+C quits from the help', async (t) => {
+  t.deepEqual(await quitsOnCtrlC(true), {
+    helpShown: true,
+    afterRelease: false,
+    afterPress: true,
+  })
 })

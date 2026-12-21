@@ -9,7 +9,7 @@ One effects hub for your terminal music apps, built with TypeScript, React and [
 
 Run tFx next to tBand, tBass, tDrums, tPiano, tSynth or tSampler, and they share one reverb, one echo and one master chain. Each app sends as much of its sound as you like to each effect, and a look changes the whole room at once, from a small room to dub echoes to a stadium.
 
-![tFx playing a demo band through the Dub look: the Master bus's low EQ turned up, then on to the Lo-fi and Wash looks](media/tfx-demo.gif)
+![tFx playing a demo band through the Dub look: the Master bus's low EQ turned up, then on to the Lo-fi, Wash and Radio looks](media/tfx-demo.gif)
 
 - **Two shared effects**: Space, a reverb, and Echo, a delay that follows the tempo, each with its own return level
 - **A master chain** over everything tFx plays, with a limiter at the end so nothing clips
@@ -19,7 +19,7 @@ Run tFx next to tBand, tBass, tDrums, tPiano, tSynth or tSampler, and they share
 - **Its sound on a worker thread**, so redrawing the screen never makes it stutter
 - **A demo band** of drums, bass and keys, to hear the looks with nothing else running
 - **File rendering**: put a WAV through any look from the command line
-- **Plays in time with tBass, tDrums, tPiano and tBand** with `--sync`, so the echo lands on the beat
+- **Plays in time with tBass, tDrums, tPiano, tBand and tSynth** with `--sync`, so the echo lands on the beat
 - **The effects live in [tSoundKit](https://github.com/gfargo/tSoundKit)**, so any app can use them without tFx too
 
 > tBand, tBass, tDrums, tPiano, tSampler and tSynth send to tFx on their own: start tFx, then any of them in another terminal, and it joins the Rack. Each sends only while tFx is running, and `--no-fx` turns that off. `tfx --demo` plays a band through it with nothing else running.
@@ -126,7 +126,7 @@ The band joins the shared beat like any other app (see `--sync`) and follows the
 ## Rendering files
 
 ```bash
-tfx render loop.wav                    # writes loop-room.wav, or whichever look you left on
+tfx render loop.wav                    # writes loop-dub.wav, or whichever look you left on
 tfx render loop.wav --look dub         # through Dub
 tfx render loop.wav wet.wav --tempo 90 # name the file, and set the tempo the echo follows
 ```
@@ -200,7 +200,7 @@ Some keys can't be taken:
 
 A key that can't be used, or that another action already has, is turned down with a message when tFx starts, and that action stays on its usual key.
 
-### Playing with tBass, tDrums, tPiano and tBand
+### Playing with tBass, tDrums, tPiano, tBand and tSynth
 
 Start tFx with `--sync` beside any app running with `--sync`, and the echo follows the shared tempo:
 

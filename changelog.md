@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.8.5](https://github.com/gfargo/tFx/compare/v0.8.4...v0.8.5) (2026-12-21)
+
+
+### 📝 Documentation
+
+* fix render file name, demo alt text and sync list ([#41](https://github.com/gfargo/tFx/issues/41)) ([634c9b1](https://github.com/gfargo/tFx/commit/634c9b1cc26cc62b8fa1eddc43de92c19839df8d))
+
 ## [0.8.4](https://github.com/gfargo/tFx/compare/v0.8.3...v0.8.4) (2026-12-20)
 
 

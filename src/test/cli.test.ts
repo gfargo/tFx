@@ -53,3 +53,11 @@ test('looks still runs in a script', (t) => {
   t.is(status, 0)
   t.regex(stdout, /^1 {2}Dry/v)
 })
+
+test('a blank --midi is turned down before the missing terminal', (t) => {
+  const { status, errors } = tfx('--midi', '')
+  t.is(status, 1)
+  t.deepEqual(errors, [
+    '--midi must be auto, off or part of a MIDI device name',
+  ])
+})

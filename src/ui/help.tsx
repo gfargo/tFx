@@ -1,6 +1,7 @@
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { actionKeyLabel, helpRows } from '@gfargo/tsoundkit/keymap'
 import { FX_KEYS } from '../keys.js'
+import { controlText, type MidiKnobs, settingName } from './midi-knobs.js'
 
 export type HelpSections = ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -21,6 +22,7 @@ export const helpSections = (): HelpSections => [
       ['← →  [ ]', 'turn the knob down / up'],
       ['Shift+← →  { }', 'turn it further'],
       ['M', "mute an app's sends / bypass a bus"],
+      ['L', 'learn: move a MIDI knob to put it on the setting'],
     ],
   ],
   [
@@ -52,4 +54,16 @@ export const fixedHelpNotes = (): string[] => {
     "LAG: how far behind the dry sound an app's effects play.",
     `The echo follows the tempo: ${key('tempoDown')} ${key('tempoUp')} here, or the shared one with --sync.`,
   ]
+}
+
+/**
+The settings that MIDI knobs move, for the help's notes.
+*/
+export const midiHelpNotes = (knobs: MidiKnobs): string[] => {
+  const list = Object.entries(knobs).map(
+    ([id, control]) => `${controlText(control)} ${settingName(id) ?? id}`
+  )
+  return list.length === 0
+    ? []
+    : [`MIDI knobs: ${list.join(', ')}. L then Backspace clears one.`]
 }

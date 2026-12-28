@@ -30,8 +30,8 @@ export const FX_KEYS = keyMap({
 TFx's own keys, as the shared key check reads them, and as the `keys`
 setting has to leave them: a shared action can't be moved onto any of them.
 Shift is left out where the key does the same, or more, with it: Shift+←
-→ and `{ }` turn a knob further, Shift+Tab goes back, and R and M work in
-either case. Shift+1 to 7, `<` and `>` do nothing here, so they are free.
+→ and `{ }` turn a knob further, Shift+Tab goes back, and R, M and L work
+in either case. Shift+1 to 7, `<` and `>` do nothing here, so they are free.
 */
 export const OWN_KEYS = {
   rows: {
@@ -67,5 +67,9 @@ export const OWN_KEYS = {
   mute: {
     keys: [{ char: 'm' }, { char: 'M' }],
     label: "Mute an app's sends / bypass a bus",
+  },
+  learn: {
+    keys: [{ char: 'l' }, { char: 'L' }],
+    label: 'Learn: put a MIDI knob on the setting',
   },
 } satisfies Record<string, ActionKeys>

@@ -106,3 +106,32 @@ test('reset silences the tails', (t) => {
   mixer.reset()
   t.is(energy(mixer.render(4096)), 0)
 })
+
+test('a send or return turned while sound plays eases there', (t) => {
+  const quiet = withStrip(look('Dry'), 'a', { sendA: 0, sendB: 0 })
+  const mixer = new HubMixer({
+    ...quiet,
+    returns: { space: 0, echo: 0 },
+  })
+  const play = (index: number) => {
+    mixer.receive(
+      'a',
+      { stream: 0, time: (index * 256) / SAMPLE_RATE, audio: block(256) },
+      (time) => Math.round(time * SAMPLE_RATE)
+    )
+    return [...mixer.render(256)]
+  }
+
+  play(0)
+  // Fully up in one move: each sample still follows the one before.
+  const up = withStrip(quiet, 'a', { sendA: 1, sendB: 0 })
+  mixer.setState({ ...up, returns: { space: 1, echo: 0 } })
+  const audio = [play(1), play(2)].flat()
+  let jump = 0
+  for (let at = CHANNELS; at < audio.length; at++) {
+    jump = Math.max(jump, Math.abs(audio[at]! - audio[at - CHANNELS]!))
+  }
+
+  t.true(Math.abs(audio[0]!) < 0.01)
+  t.true(jump < 0.2, `jumped by ${jump}`)
+})

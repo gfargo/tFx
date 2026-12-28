@@ -6,6 +6,7 @@ import {
   CHAIN_VERSION,
   EFFECT_PARAMS,
   type ChainSpec,
+  type FxNumberParam,
   type FxParam,
   type FxValue,
   LOOKS,
@@ -22,6 +23,8 @@ three chains as they are now, how loud each return is, and what each app
 sends, remembered by name so an app that quits and comes back gets its
 sends back.
 */
+
+export type { FxValue } from '@gfargo/tsoundkit/fx'
 
 export type BusName = 'space' | 'echo' | 'master'
 export const BUSES: readonly BusName[] = ['space', 'echo', 'master']
@@ -200,6 +203,12 @@ const LABELS: Record<string, string> = {
 }
 
 /**
+A setting's name on its knob.
+*/
+export const paramLabel = (param: FxParam): string =>
+  LABELS[param.key] ?? param.label
+
+/**
 The knobs on a bus's row: its return level, then every setting of each
 effect on it, the main ones first. `limit` keeps only the first few.
 */
@@ -225,7 +234,7 @@ export const busKnobs = (
           bus,
           slot,
           param,
-          label: LABELS[param.key] ?? param.label,
+          label: paramLabel(param),
         })
       }
     }
@@ -259,6 +268,17 @@ export const withParam = (
   return { ...state, edited: true, [bus]: spec }
 }
 
+export const withReturn = (
+  state: FxState,
+  bus: 'space' | 'echo',
+  level: number
+): FxState => {
+  const value = clamp01(level)
+  return value === state.returns[bus]
+    ? state
+    : { ...state, edited: true, returns: { ...state.returns, [bus]: value } }
+}
+
 /**
 Turn a bus knob by `steps` (negative to turn down), Shift-sized when `big`.
 A choice moves to the next one and stops at the ends; a number moves by its
@@ -271,14 +291,11 @@ export const turnKnob = (
   big = false
 ): FxState => {
   if (knob.kind === 'return') {
-    const value = clamp01(state.returns[knob.bus] + steps * (big ? 0.1 : 0.02))
-    return value === state.returns[knob.bus]
-      ? state
-      : {
-          ...state,
-          edited: true,
-          returns: { ...state.returns, [knob.bus]: value },
-        }
+    return withReturn(
+      state,
+      knob.bus,
+      state.returns[knob.bus] + steps * (big ? 0.1 : 0.02)
+    )
   }
 
   const { param, bus, slot } = knob
@@ -304,6 +321,13 @@ export const turnKnob = (
 }
 
 /**
+Whether a setting's knob goes evenly in octaves. One that starts at 0, as the
+reverb's pre-delay does, can't: no number of octaves reaches 0.
+*/
+export const inOctaves = (param: FxNumberParam): boolean =>
+  param.curve === 'log' && param.min > 0
+
+/**
 Where a setting sits between its ends, 0 to 1, on its own curve.
 */
 export const knobPosition = (param: FxParam, value: FxValue): number => {
@@ -315,10 +339,9 @@ export const knobPosition = (param: FxParam, value: FxValue): number => {
   }
 
   const v = Number(value)
-  const position =
-    param.curve === 'log'
-      ? Math.log(v / param.min) / Math.log(param.max / param.min)
-      : (v - param.min) / (param.max - param.min)
+  const position = inOctaves(param)
+    ? Math.log(v / param.min) / Math.log(param.max / param.min)
+    : (v - param.min) / (param.max - param.min)
   return clamp01(position)
 }
 

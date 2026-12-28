@@ -165,6 +165,7 @@ export type Action =
   | { type: 'lookAt'; index: number }
   | { type: 'toggle' }
   | { type: 'reset' }
+  | { type: 'learn' }
   | { type: 'tempo'; step: number }
   | { type: 'tap' }
   | { type: 'bringBack' }
@@ -350,6 +351,11 @@ const pressAction = (input: string, key: Key): Action | undefined => {
       return { type: 'reset' }
     }
 
+    case 'l':
+    case 'L': {
+      return { type: 'learn' }
+    }
+
     default: {
       return undefined
     }
@@ -422,7 +428,7 @@ export const settleCursor = (
 
 /**
 The Rack after an action that changes the sound or the cursor. Tempo, tap,
-bring back, panic, help, suspend and quit are the app's to handle.
+bring back, learn, panic, help, suspend and quit are the app's to handle.
 */
 export const applyAction = (
   rack: RackState,
@@ -487,6 +493,7 @@ export const applyAction = (
     }
 
     case 'tap':
+    case 'learn':
     case 'bringBack':
     case 'panic':
     case 'help':

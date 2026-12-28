@@ -278,7 +278,7 @@ test('many moves pass on as a few, the first at once and the last always', async
   await delay(60)
   moves.add(control(1), 5)
   moves.add(control(1), 6)
-  moves.close()
+  moves.clear()
   await delay(60)
   t.is(batches.length, 3)
 })

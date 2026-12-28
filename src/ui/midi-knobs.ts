@@ -400,7 +400,10 @@ export class ControlMoves {
     }
   }
 
-  close(): void {
+  /**
+  Drop the moves not passed on yet.
+  */
+  clear(): void {
     clearTimeout(this.timer)
     this.timer = undefined
     this.moves.clear()

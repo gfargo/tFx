@@ -1,3 +1,4 @@
+import process from 'node:process'
 import anyTest from 'ava'
 import type { MidiInputListener } from '@gfargo/tsoundkit/midi-input'
 import { eventually, plain } from '@gfargo/tsoundkit/testing'
@@ -332,4 +333,30 @@ test('a starting knob cleared before stays cleared', async (t) => {
   t.true(await app.shows("Knob 1 isn't on a setting"))
   t.is(app.saved.length, 0)
   app.unmount()
+})
+
+test('a knob turned while tFx was suspended or it was unplugged doesn’t jump', async (t) => {
+  const app = await start({ midiKnobs: { 'space.return': pads(7) } })
+  const isAt = async (level: number) =>
+    eventually(() => app.saved.at(-1)?.returns.space === level)
+  app.turn(7, 102)
+  app.turn(7, 64)
+  t.true(await isAt(0.5))
+  // As `fg` does. What the knob did meanwhile isn't heard.
+  process.emit('SIGCONT')
+  app.turn(7, 120)
+  t.true(await app.shows('Space return is at 50%: turn CC 7 down'))
+  t.true(await isAt(0.5))
+  app.turn(7, 63)
+  app.turn(7, 32)
+  t.true(await isAt(0.25))
+
+  app.plug([], ['Pads'])
+  app.plug(['Pads'], [])
+  app.turn(7, 120)
+  t.true(await app.shows('Space return is at 25%: turn CC 7 down'))
+  t.true(await isAt(0.25))
+  const listeners = process.listenerCount('SIGCONT')
+  app.unmount()
+  t.true(process.listenerCount('SIGCONT') < listeners)
 })

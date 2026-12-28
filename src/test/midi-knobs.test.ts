@@ -22,7 +22,7 @@ import {
   unassign,
   valueAt,
 } from '../ui/midi-knobs.js'
-import type { Knob } from '../ui/rack.js'
+import { type Knob, knobReading, turn } from '../ui/rack.js'
 
 const control = (controller: number, device = 'Pads'): Control => ({
   device,
@@ -181,6 +181,21 @@ test('pre-delay, which starts at 0, moves over its whole range', (t) => {
   t.true(values.every((value) => Number.isFinite(value)))
   const { state } = turnThrough(start, id, [0, 127, 64])
   t.is(state.space.slots[0]?.params?.['predelay'], 126)
+})
+
+test('the arrow keys turn pre-delay too', (t) => {
+  const start = initialState('Dub')
+  const knob = knobOf(start, 'space.reverb.predelay')
+  const before = knobReading(start, knob).position
+  const up = turn(start, knob, 1, false)
+  t.true(knobReading(up, knob).position > before)
+  let down = start
+  for (let press = 0; press < 60; press++) {
+    down = turn(down, knob, -1, true)
+  }
+
+  t.is(knobReading(down, knob).position, 0)
+  t.true(knobReading(turn(down, knob, 1, false), knob).position > 0)
 })
 
 test('a setting changed by something else is waited for again', (t) => {

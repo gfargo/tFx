@@ -21,7 +21,7 @@ import {
 import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
-import { type MidiInput, midiPart } from '@gfargo/tsoundkit/midi-input'
+import { midiPart } from '@gfargo/tsoundkit/midi-input'
 import { syncWords as syncWordsFor } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import {
@@ -50,8 +50,9 @@ import {
 } from '../engine/state.js'
 import { FX_KEYS } from '../keys.js'
 import { fixedHelpNotes, helpSections, midiHelpNotes } from './help.js'
-import { controlText, type MidiKnobs, settingId } from './midi-knobs.js'
-import { useMidiKnobs } from './use-midi-knobs.js'
+import { controlText } from './midi-defaults.js'
+import { type Control, type MidiKnobs, settingId } from './midi-knobs.js'
+import { type Controllers, useMidiKnobs } from './use-midi-knobs.js'
 import {
   type Action,
   actionFor,
@@ -133,10 +134,10 @@ export type AppProps = {
   The MIDI controllers whose knobs move the settings. Missing with
   `--midi off` and where MIDI can't be used; `noMidi` then says which.
   */
-  readonly midi?: Pick<MidiInput, 'listen' | 'devices'> | undefined
+  readonly midi?: Controllers | undefined
   readonly noMidi?: string
   /**
-  The knobs learned before, by the setting each moves.
+  The knobs learned or cleared before, by the setting.
   */
   readonly midiKnobs?: MidiKnobs
   /**
@@ -563,6 +564,7 @@ export default function App({
     board,
     rackRef,
     setRack,
+    apps: joined.map((each) => each.name),
     appsNow,
   })
 
@@ -1190,7 +1192,7 @@ type PanelProps = {
   readonly state: FxState
   readonly row: Extract<Row, { kind: 'bus' }>
   readonly knob: number
-  readonly midiKnobs: MidiKnobs
+  readonly midiKnobs: Readonly<Record<string, Control>>
   /**
   Knobs on a page: Tab goes on to the next.
   */

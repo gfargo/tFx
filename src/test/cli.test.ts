@@ -61,3 +61,19 @@ test('a blank --midi is turned down before the missing terminal', (t) => {
     '--midi must be auto, off or part of a MIDI device name',
   ])
 })
+
+test('the --midi entry in --help shows a part, for tMusic to read', (t) => {
+  const { stdout } = tfx('--help')
+  const lines = stdout.split('\n').map((line) => line.trim())
+  const from = lines.findIndex((line) => line.startsWith('--midi'))
+  const length = lines
+    .slice(from + 1)
+    .findIndex((line) => line.startsWith('--'))
+  t.regex(lines.slice(from, from + 1 + length).join(' '), /auto:knobs/v)
+})
+
+test('a part of a device that --midi doesn’t know is turned down', (t) => {
+  const { status, errors } = tfx('--midi', 'auto:dials')
+  t.is(status, 1)
+  t.regex(errors[0]!, /--midi can only listen to keys, pads, knobs/v)
+})

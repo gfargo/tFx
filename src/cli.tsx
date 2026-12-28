@@ -11,6 +11,7 @@ import {
   MIDI_OFF,
   midiReason,
   openMidiInput,
+  readMidiSetting,
 } from '@gfargo/tsoundkit/midi-input'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { latencyProblem, settingsPath } from '@gfargo/tsoundkit/settings'
@@ -77,7 +78,9 @@ const helpText = (): string =>
                      running with --sync, so the echo stays on the beat
     --midi           Which MIDI controllers move the settings: auto (default:
                      every one plugged in, now or later), off, or part of a
-                     device's name, such as --midi nanokontrol
+                     device's name, such as --midi nanokontrol. Add parts
+                     of the device to hear only those: auto:knobs, or
+                     launchkey:knobs+faders (or buttons)
     --demo           Start the demo band too; it joins the shared beat
                      (--sync) and follows the tempo
     --force          With render: replace the file if it already exists
@@ -100,7 +103,9 @@ ${settingsHelpText({
     Pick a setting, press L and move a knob or slider of a MIDI controller:
     it moves that setting from then on, once it reaches where the setting
     is. L then Backspace clears it. They are kept as "midiKnobs" in the
-    settings file. Notes, the pedal and the pitch wheel do nothing.
+    settings file. On a controller tFx knows, such as a Launchkey or an MPK
+    mini, the first eight knobs start on Space and Echo and the faders on
+    the apps' sends. Notes, the pedal and the pitch wheel do nothing.
 
   Colors
     tFx picks dark or light colors from the terminal's background; set
@@ -495,7 +500,7 @@ const hubCommand = async () => {
         demo={cli.flags.demo}
         midi={midi}
         noMidi={
-          wantedMidi?.trim().toLowerCase() === MIDI_OFF
+          readMidiSetting(wantedMidi ?? '').device.toLowerCase() === MIDI_OFF
             ? 'MIDI is off: start tFx with --midi auto to use a controller'
             : "MIDI can't be used on this computer"
         }

@@ -86,12 +86,24 @@ Only one tFx runs at a time: a second one says `tFx is already running in anothe
 
 ## MIDI knobs
 
-Plug in a MIDI controller, before or after you start tFx, and its knobs and sliders can move tFx's settings. The header names it (`midi: nanoKONTROL2`). Controllers don't agree on which knob sends what, so you teach tFx yours:
+Plug in a MIDI controller, before or after you start tFx, and its knobs and sliders can move tFx's settings. The header names it (`midi: nanoKONTROL2`).
+
+On a controller tFx knows, the knobs and faders work right away, by their place from the left:
+
+| Control        | Moves                                                                       |
+| -------------- | --------------------------------------------------------------------------- |
+| Knobs 1–4      | Space: return, reverb size, decay and tone                                  |
+| Knobs 5–8      | Echo: return, delay time, feedback and tone                                 |
+| Faders 1, 2, … | The apps' sends, from the top of the Rack: the first to Space, then to Echo |
+
+Those are the Launchkey (Mini too), MPK mini MK3 and Plus, MPD218, LPD8, MiniLab 3 and KeyStep, with their factory settings. Only a Launchkey MK3 49 has been tried; the rest follow their makers' documents.
+
+Any other controller you teach yourself, and on any controller you can choose your own:
 
 1. Pick a setting with `↑` `↓` and `Tab`: an app's send, a return level or any setting of an effect.
 2. Press `L`, then move a knob or slider.
 
-From then on that knob moves that setting, wherever the cursor is, and `CC 21` (the knob's number) shows beside it under its bus. The help lists every knob you've put on a setting. A knob moves one setting and a setting has one knob, so putting a knob somewhere else takes it off the first. To clear one, pick its setting and press `L`, then `Backspace`. `Esc` or `L` again leaves things as they are.
+From then on that knob moves that setting, wherever the cursor is, and `Knob 1`, or `CC 21` (the number it sends) on a controller tFx doesn't know, shows beside it under its bus. The help lists every knob on a setting. A knob moves one setting and a setting has one knob, so putting a knob somewhere else takes it off the first. Your choices win over what a knob starts on. To clear one, pick its setting and press `L`, then `Backspace`; the setting then stays without a knob, also after a restart. `Esc` or `L` again leaves things as they are.
 
 A knob's whole travel covers the setting's own range: frequencies and times go evenly in octaves, a choice such as the echo's time steps through its choices, and a button turns an on/off setting such as ping-pong on while you hold it.
 
@@ -99,7 +111,7 @@ A knob's whole travel covers the setting's own range: frequencies and times go e
 
 A knob keeps its setting from look to look. In a look without that effect, or while that app isn't sending, it does nothing and tFx says so. Notes, the sustain pedal and the pitch wheel do nothing in tFx. Endless knobs work when the controller sends their position (0 to 127, often called absolute mode), not when it sends only turns.
 
-tFx listens to every MIDI device unless you choose: `--midi nanokontrol` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings), where tFx also keeps the knobs you've learned, as `midiKnobs`. If a device by that name isn't there, tFx says which ones are, and connects once it's plugged in.
+tFx listens to every MIDI device unless you choose: `--midi nanokontrol` listens only to devices with that in their name, and `--midi off` to none. Add parts of the device, joined by `+`, to hear only those: `--midi auto:knobs`, or `--midi launchkey:knobs+faders`. The parts are `knobs`, `faders`, `buttons`, `keys` (with the wheels) and `pads`; tFx has no use for notes. On a controller tFx doesn't know, every control counts as a knob. If another app hears the same knobs, both move, so give each its own parts. Keep the choice as `midi` in the [settings file](#settings), where tFx also keeps the knobs you've learned or cleared, as `midiKnobs`. If a device by that name isn't there, tFx says which ones are, and connects once it's plugged in.
 
 MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tFx runs without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
 
@@ -165,7 +177,8 @@ tfx render loop.wav wet.wav --tempo 90 # name the file, and set the tempo the ec
 --stream       Custom command that plays raw audio from stdin
 --latency      Output latency in seconds
 --sync         Follow the tempo of tBass, tDrums, tPiano or tBand running with --sync
---midi         MIDI controllers to listen to: auto (default), off or part of a name
+--midi         MIDI controllers to listen to: auto (default), off or part of a name;
+               add parts to hear only those, as in auto:knobs
 --demo         Start the demo band too
 --force        With render: replace the file if it already exists
 ```
@@ -185,16 +198,16 @@ To skip typing the same flags every time, put them in `settings.json` in the sam
 }
 ```
 
-| Key            | Same as     | Value                                                               |
-| -------------- | ----------- | ------------------------------------------------------------------- |
-| `output`       | `--output`  | A player name, or `none`                                            |
-| `stream`       | `--stream`  | A command that plays raw audio from stdin                           |
-| `latency`      | `--latency` | Output latency in seconds                                           |
-| `playerBuffer` |             | How many times its usual buffer the player keeps: 1 to 4, default 1 |
-| `keys`         |             | Other keys for the shared actions (see below)                       |
-| `theme`        |             | `auto` (the default), `dark` or `light`                             |
-| `midi`         | `--midi`    | `auto` (the default), `off` or part of a MIDI device's name         |
-| `midiKnobs`    |             | The [MIDI knobs](#midi-knobs) you've learned; tFx writes it         |
+| Key            | Same as     | Value                                                                                             |
+| -------------- | ----------- | ------------------------------------------------------------------------------------------------- |
+| `output`       | `--output`  | A player name, or `none`                                                                          |
+| `stream`       | `--stream`  | A command that plays raw audio from stdin                                                         |
+| `latency`      | `--latency` | Output latency in seconds                                                                         |
+| `playerBuffer` |             | How many times its usual buffer the player keeps: 1 to 4, default 1                               |
+| `keys`         |             | Other keys for the shared actions (see below)                                                     |
+| `theme`        |             | `auto` (the default), `dark` or `light`                                                           |
+| `midi`         | `--midi`    | `auto` (the default), `off` or part of a MIDI device's name, with parts if you like: `auto:knobs` |
+| `midiKnobs`    |             | The [MIDI knobs](#midi-knobs) you've learned or cleared; tFx writes it                            |
 
 Every key is optional, and a flag typed on the command line wins over the file. tBass, tDrums, tPiano and tBand read the same keys from their own folders. tFx streams to a player and never plays a file, so the other apps' `player` setting has no effect here, and tFx says so if it finds one.
 
@@ -272,7 +285,7 @@ yarn spike        # the latency test in docs/latency.md
 - `src/link` is how apps talk to tFx. The protocol and the sink an app sends with live in [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/fx-link`), so tFx and the apps share one copy; this folder re-exports them. tFx mixes at 44,100 Hz only, so it refuses an app whose hello says another sample rate, with a message naming both rates. The stream byte on each audio block is reserved: tFx ignores it for now, and apps should send 0.
 - `src/engine` is the sound: `mixer.ts` places each app's blocks on the shared clock and runs the buses, `worker.ts` runs it off the main thread, and `state.ts` holds the looks and every knob.
 - `src/render.ts` puts a file through a look, and `src/demo.ts` is the demo band.
-- `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes. `midi-knobs.ts` holds what MIDI knobs do to a setting, and `use-midi-knobs.ts` learns them.
+- `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes. `midi-knobs.ts` holds what MIDI knobs do to a setting, `midi-defaults.ts` what a known controller's knobs start on, and `use-midi-knobs.ts` learns them.
 - The effects, the limiter, WAV files, settings, sync, MIDI devices and the help screen come from [tSoundKit](https://github.com/gfargo/tSoundKit).
 - `yarn screenshots` is tSoundKit's `tsoundkit-shots`: it retakes the pictures in `media` from the built app, in tmux, with nothing from your home folder, from the scenes in `scripts/scenes.mjs`. `yarn screenshots tfx-help` retakes just one, and `yarn screenshots --help` says what a scene can set.
 

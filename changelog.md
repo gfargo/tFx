@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.9.0](https://github.com/gfargo/tFx/compare/v0.8.5...v0.9.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* move settings with a MIDI controller's knobs, learned with L ([#43](https://github.com/gfargo/tFx/issues/43)) ([09364a7](https://github.com/gfargo/tFx/commit/09364a7ca767e8debe74ecdbd9c15adef091ba82))
+* start a known MIDI controller's knobs and faders on settings ([#46](https://github.com/gfargo/tFx/issues/46)) ([5cf3e11](https://github.com/gfargo/tFx/commit/5cf3e11edc4c10e6e4a09ddd36346431580eea93))
+
+
+### 🐞 Bug Fixes
+
+* join an app's blocks end to end, so held notes don't crackle ([#45](https://github.com/gfargo/tFx/issues/45)) ([e4c2ec0](https://github.com/gfargo/tFx/commit/e4c2ec05b74bce2a9b414cf4d59e2cd7342e1e0d))
+* keep a knob from jumping after a suspend or replug ([#48](https://github.com/gfargo/tFx/issues/48)) ([2a25125](https://github.com/gfargo/tFx/commit/2a25125f67d0b5ffc53545fc5cb03c59a6e056a3))
+* turn the reverb's pre-delay with the arrow keys ([#47](https://github.com/gfargo/tFx/issues/47)) ([9c35b12](https://github.com/gfargo/tFx/commit/9c35b1245243799036e66255871e6bb2bc1ad018))
+
 ## [0.8.5](https://github.com/gfargo/tFx/compare/v0.8.4...v0.8.5) (2026-12-21)
 
 

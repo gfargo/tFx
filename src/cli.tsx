@@ -7,6 +7,11 @@ import { fileURLToPath } from 'node:url'
 import { Autosaver, saveProblems } from '@gfargo/tsoundkit/autosave'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import {
+  MIDI_OFF,
+  midiReason,
+  openMidiInput,
+} from '@gfargo/tsoundkit/midi-input'
 import { commandProblem } from '@gfargo/tsoundkit/players'
 import { latencyProblem, settingsPath } from '@gfargo/tsoundkit/settings'
 import {
@@ -39,9 +44,10 @@ import { fxAddress } from './link/protocol.js'
 import { outputNameProblem } from './output.js'
 import { renderFile } from './render.js'
 import { FX_KEYS, OWN_KEYS } from './keys.js'
-import { readSettings } from './settings.js'
+import { readSettings, saveMidiKnobs } from './settings.js'
 import App, { type AppEvent, type EngineLink } from './ui/app.js'
 import { helpSections } from './ui/help.js'
+import type { MidiKnobs } from './ui/midi-knobs.js'
 
 /* eslint-disable unicorn/no-incorrect-template-string-interpolation -- the help shows literal {rate} placeholders */
 /**
@@ -69,6 +75,9 @@ const helpText = (): string =>
     --latency        Output latency in seconds
     --sync           Follow the tempo of tBass, tDrums, tPiano or tBand
                      running with --sync, so the echo stays on the beat
+    --midi           Which MIDI controllers move the settings: auto (default:
+                     every one plugged in, now or later), off, or part of a
+                     device's name, such as --midi nanokontrol
     --demo           Start the demo band too; it joins the shared beat
                      (--sync) and follows the tempo
     --force          With render: replace the file if it already exists
@@ -81,11 +90,17 @@ const helpText = (): string =>
 ${settingsHelpText({
   boundKeys: true,
   file: settingsPath('tfx'),
-  flags: ['output', 'stream', 'latency'],
+  flags: ['output', 'stream', 'latency', 'midi'],
   example: '{"output": "sox"}',
   keysExample: { action: 'help', key: 'h' },
   more: `The sound you leave tFx on is kept in ${statePath()}.`,
 })}
+
+  MIDI knobs
+    Pick a setting, press L and move a knob or slider of a MIDI controller:
+    it moves that setting from then on, once it reaches where the setting
+    is. L then Backspace clears it. They are kept as "midiKnobs" in the
+    settings file. Notes, the pedal and the pitch wheel do nothing.
 
   Colors
     tFx picks dark or light colors from the terminal's background; set
@@ -124,6 +139,11 @@ if (flagProblem !== undefined) {
   fail(flagProblem)
 }
 
+const midiProblem = midiReason(cli.flags.midi)
+if (midiProblem !== undefined) {
+  fail(`--midi ${midiProblem}`)
+}
+
 if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
   fail('--tempo must be a number of beats per minute')
 }
@@ -139,7 +159,7 @@ if (look === undefined && cli.flags.look !== undefined) {
 // rather than as a missing terminal.
 checkTerminal(LAUNCH)
 
-const { settings, problems: settingsProblems } = readSettings()
+const { settings, knobs, problems: settingsProblems } = readSettings()
 const outputOptions = {
   prefer: cli.flags.output ?? settings.output,
   stream: cli.flags.stream ?? settings.stream,
@@ -430,7 +450,31 @@ const hubCommand = async () => {
     saver.change()
   }
 
+  // MIDI controllers move the settings, those plugged in later too. Without
+  // MIDI on the machine tFx runs on, and says so only when a device was asked
+  // for.
+  const wantedMidi = cli.flags.midi ?? settings.midi
+  const { input: midi, problem: noDevice } = await openMidiInput({
+    ...(wantedMidi !== undefined && { want: wantedMidi }),
+  })
+
+  const onMidiKnobs = (changed: MidiKnobs) => {
+    try {
+      const copy = saveMidiKnobs(changed)
+      board.resolve('midi-knobs')
+      if (copy !== undefined) {
+        board.notice(`Couldn't read settings.json, so it was kept as ${copy}`)
+      }
+    } catch (error) {
+      board.problem(
+        `Couldn't save the MIDI knobs to ${settingsPath('tfx')}: ${(error as Error).message}`,
+        { id: 'midi-knobs', short: "Couldn't save the MIDI knobs" }
+      )
+    }
+  }
+
   const problems = [
+    ...(noDevice === undefined ? [] : [{ text: noDevice, id: 'midi' }]),
     ...(settingsProblems.length > 0
       ? [`Settings: ${settingsProblems.join('; ')}`]
       : []),
@@ -449,19 +493,30 @@ const hubCommand = async () => {
         messages={board}
         sync={sync}
         demo={cli.flags.demo}
+        midi={midi}
+        noMidi={
+          wantedMidi?.trim().toLowerCase() === MIDI_OFF
+            ? 'MIDI is off: start tFx with --midi auto to use a controller'
+            : "MIDI can't be used on this computer"
+        }
+        midiKnobs={knobs}
         onState={onState}
+        onMidiKnobs={onMidiKnobs}
         onSuspend={(suspended) => {
           band?.pause(suspended)
         }}
       />
     )
   } catch (error) {
+    midi?.close()
     band?.stop()
     await engine.close()
     throw error
   }
 
   await runUntilExit(app, async () => {
+    // An open MIDI device keeps the process alive.
+    midi?.close()
     band?.stop()
     try {
       saver.close()

@@ -16,6 +16,7 @@ Run tFx next to tBand, tBass, tDrums, tPiano, tSynth or tSampler, and they share
 - **Sends for every app**, set apart, so the drums can stay dry while the keys sit in the reverb
 - **Seven looks** to start from or switch between while the band plays, each setting all three buses and every send
 - **In time with your apps**: tFx plays the effects back on the same clock as the dry sound, and shows how far behind each app runs
+- **MIDI knobs**: put any knob or slider of a MIDI controller on any setting, with one key
 - **Its sound on a worker thread**, so redrawing the screen never makes it stutter
 - **A demo band** of drums, bass and keys, to hear the looks with nothing else running
 - **File rendering**: put a WAV through any look from the command line
@@ -51,22 +52,23 @@ The cursor stays on its row as apps join and leave, so `←` `→` never turn an
 
 The LAG column is empty while the effects play right on the dry sound, and says how many milliseconds behind they run (`+14 ms`) when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, and marks it `late` for a few seconds when a block misses.
 
-| Keys                           | What they do                                                    |
-| ------------------------------ | --------------------------------------------------------------- |
-| `↑` `↓`                        | Pick an app or a bus                                            |
-| `Tab` `Shift+Tab`              | Pick the next / previous knob                                   |
-| `←` `→` or `[` `]`             | Turn the knob down / up                                         |
-| `Shift+←` `Shift+→` or `{` `}` | Turn it further                                                 |
-| `M`                            | Mute an app's sends / bypass a bus                              |
-| `,` `.`                        | Previous / next look                                            |
-| `1`–`7`                        | Jump to a look                                                  |
-| `R`                            | Put the look back as it was (muted apps stay muted)             |
-| `Ctrl+Y`                       | Bring back the changed look a key replaced                      |
-| `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                                  |
-| `Esc`                          | Silence the echoes and reverb tails, or close help              |
-| `?` (or `/`)                   | Show or hide the help (`↑` `↓` or `PgUp` `PgDn` turn its pages) |
-| `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)                      |
-| `Ctrl+C`                       | Quit (the sound you left on is saved)                           |
+| Keys                           | What they do                                                      |
+| ------------------------------ | ----------------------------------------------------------------- |
+| `↑` `↓`                        | Pick an app or a bus                                              |
+| `Tab` `Shift+Tab`              | Pick the next / previous knob                                     |
+| `←` `→` or `[` `]`             | Turn the knob down / up                                           |
+| `Shift+←` `Shift+→` or `{` `}` | Turn it further                                                   |
+| `M`                            | Mute an app's sends / bypass a bus                                |
+| `L`                            | Learn: put a MIDI knob on the setting ([MIDI knobs](#midi-knobs)) |
+| `,` `.`                        | Previous / next look                                              |
+| `1`–`7`                        | Jump to a look                                                    |
+| `R`                            | Put the look back as it was (muted apps stay muted)               |
+| `Ctrl+Y`                       | Bring back the changed look a key replaced                        |
+| `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                                    |
+| `Esc`                          | Silence the echoes and reverb tails, or close help                |
+| `?` (or `/`)                   | Show or hide the help (`↑` `↓` or `PgUp` `PgDn` turn its pages)   |
+| `Ctrl+Z`                       | Suspend to the shell (`fg` brings it back)                        |
+| `Ctrl+C`                       | Quit (the sound you left on is saved)                             |
 
 The keys tFx shares with [tBass](https://github.com/gfargo/tBass), [tDrums](https://github.com/gfargo/tDrums), [tPiano](https://github.com/gfargo/tPiano) and [tBand](https://github.com/gfargo/tBand) are in the same places: `Tab` for the next knob, `←` `→` to turn it, `-` `=` and `0` for the tempo, `Ctrl+Y` to bring back, `Esc` to silence, `?` for help, `Ctrl+Z` and `Ctrl+C`. While the help is open, the keys behind it rest. Holding `↑` `↓`, `Tab`, a turn key or a tempo key keeps it going; every other key acts once per press, also in terminals that report key releases (kitty, Ghostty, WezTerm), where letting go of a key does nothing.
 
@@ -81,6 +83,25 @@ Press `?` at any time for every key. tFx needs at least 56×18; anything smaller
 Only one tFx runs at a time: a second one says `tFx is already running in another terminal` and quits before it takes over the screen, without starting another demo band.
 
 ![The tFx help screen](media/tfx-help.svg)
+
+## MIDI knobs
+
+Plug in a MIDI controller, before or after you start tFx, and its knobs and sliders can move tFx's settings. The header names it (`midi: nanoKONTROL2`). Controllers don't agree on which knob sends what, so you teach tFx yours:
+
+1. Pick a setting with `↑` `↓` and `Tab`: an app's send, a return level or any setting of an effect.
+2. Press `L`, then move a knob or slider.
+
+From then on that knob moves that setting, wherever the cursor is, and `CC 21` (the knob's number) shows beside it under its bus. The help lists every knob you've put on a setting. A knob moves one setting and a setting has one knob, so putting a knob somewhere else takes it off the first. To clear one, pick its setting and press `L`, then `Backspace`. `Esc` or `L` again leaves things as they are.
+
+A knob's whole travel covers the setting's own range: frequencies and times go evenly in octaves, a choice such as the echo's time steps through its choices, and a button turns an on/off setting such as ping-pong on while you hold it.
+
+**A knob never makes the sound jump.** When a knob isn't where its setting is, because a look, a key or the last session put the setting somewhere else, turning it does nothing until it reaches the setting, and the message line says which way to turn. Then it takes over.
+
+A knob keeps its setting from look to look. In a look without that effect, or while that app isn't sending, it does nothing and tFx says so. Notes, the sustain pedal and the pitch wheel do nothing in tFx. Endless knobs work when the controller sends their position (0 to 127, often called absolute mode), not when it sends only turns.
+
+tFx listens to every MIDI device unless you choose: `--midi nanokontrol` listens only to devices with that in their name, and `--midi off` to none. Keep the choice as `midi` in the [settings file](#settings), where tFx also keeps the knobs you've learned, as `midiKnobs`. If a device by that name isn't there, tFx says which ones are, and connects once it's plugged in.
+
+MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a native module that npm installs where it can. Where it can't, tFx runs without MIDI. On Linux it needs ALSA's sequencer (`/dev/snd/seq`; `sudo modprobe snd-seq` if it's missing).
 
 ## Looks
 
@@ -144,6 +165,7 @@ tfx render loop.wav wet.wav --tempo 90 # name the file, and set the tempo the ec
 --stream       Custom command that plays raw audio from stdin
 --latency      Output latency in seconds
 --sync         Follow the tempo of tBass, tDrums, tPiano or tBand running with --sync
+--midi         MIDI controllers to listen to: auto (default), off or part of a name
 --demo         Start the demo band too
 --force        With render: replace the file if it already exists
 ```
@@ -171,6 +193,8 @@ To skip typing the same flags every time, put them in `settings.json` in the sam
 | `playerBuffer` |             | How many times its usual buffer the player keeps: 1 to 4, default 1 |
 | `keys`         |             | Other keys for the shared actions (see below)                       |
 | `theme`        |             | `auto` (the default), `dark` or `light`                             |
+| `midi`         | `--midi`    | `auto` (the default), `off` or part of a MIDI device's name         |
+| `midiKnobs`    |             | The [MIDI knobs](#midi-knobs) you've learned; tFx writes it         |
 
 Every key is optional, and a flag typed on the command line wins over the file. tBass, tDrums, tPiano and tBand read the same keys from their own folders. tFx streams to a player and never plays a file, so the other apps' `player` setting has no effect here, and tFx says so if it finds one.
 
@@ -194,7 +218,7 @@ The actions are `bringBack` (`Ctrl+Y`), `tempoDown` and `tempoUp` (`-` `=`), `ta
 Some keys can't be taken:
 
 - `quit` and `suspend` always stay on `Ctrl+C` and `Ctrl+Z`, and no other action can have those.
-- tFx's own keys stay where they are: `↑` `↓`, `Tab` and `Shift+Tab`, `←` `→` with or without `Shift`, `[` `]` `{` `}`, `,` `.`, `1`–`7`, `R` and `M`. Keys tFx doesn't use, such as `<` `>`, `8`, `9`, `Shift+1` or `Space`, are free.
+- tFx's own keys stay where they are: `↑` `↓`, `Tab` and `Shift+Tab`, `←` `→` with or without `Shift`, `[` `]` `{` `}`, `,` `.`, `1`–`7`, `R`, `M` and `L`. Keys tFx doesn't use, such as `<` `>`, `8`, `9`, `Shift+1` or `Space`, are free.
 - tFx has no `record`, `playStop`, `click` or the other actions for playing and recording.
 - Function keys, Home, End and Insert can't be used, and `PgUp` `PgDn` turn the help's pages.
 
@@ -248,8 +272,8 @@ yarn spike        # the latency test in docs/latency.md
 - `src/link` is how apps talk to tFx. The protocol and the sink an app sends with live in [tSoundKit](https://github.com/gfargo/tSoundKit) (`@gfargo/tsoundkit/fx-link`), so tFx and the apps share one copy; this folder re-exports them. tFx mixes at 44,100 Hz only, so it refuses an app whose hello says another sample rate, with a message naming both rates. The stream byte on each audio block is reserved: tFx ignores it for now, and apps should send 0.
 - `src/engine` is the sound: `mixer.ts` places each app's blocks on the shared clock and runs the buses, `worker.ts` runs it off the main thread, and `state.ts` holds the looks and every knob.
 - `src/render.ts` puts a file through a look, and `src/demo.ts` is the demo band.
-- `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes.
-- The effects, the limiter, WAV files, settings, sync and the help screen come from [tSoundKit](https://github.com/gfargo/tSoundKit).
+- `src/ui` is the Rack, drawn with Ink. It only renders the engine's state and sends it changes. `midi-knobs.ts` holds what MIDI knobs do to a setting, and `use-midi-knobs.ts` learns them.
+- The effects, the limiter, WAV files, settings, sync, MIDI devices and the help screen come from [tSoundKit](https://github.com/gfargo/tSoundKit).
 - `yarn screenshots` is tSoundKit's `tsoundkit-shots`: it retakes the pictures in `media` from the built app, in tmux, with nothing from your home folder, from the scenes in `scripts/scenes.mjs`. `yarn screenshots tfx-help` retakes just one, and `yarn screenshots --help` says what a scene can set.
 
 ## Releasing

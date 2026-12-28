@@ -7,7 +7,7 @@ import { render } from 'ink-testing-library'
 import React from 'react'
 import { initialState } from '../engine/state.js'
 import { FX_KEYS } from '../keys.js'
-import { readSettings } from '../settings.js'
+import { readSettings, saveMidiKnobs } from '../settings.js'
 import App, { type EngineLink, footerText } from '../ui/app.js'
 import { fixedHelpNotes, helpSections } from '../ui/help.js'
 import { actionFor } from '../ui/rack.js'
@@ -142,6 +142,7 @@ test('none of tFx’s own keys can be taken', (t) => {
     'r',
     'Shift+R',
     'M',
+    'l',
     '1',
     '7',
   ]) {
@@ -171,4 +172,25 @@ test('quit and suspend stay put, and tFx has no record', (t) => {
   t.regex(problems.join('\n'), /suspend always stays on Ctrl\+Z/v)
   t.regex(problems.join('\n'), /tFx has no record/v)
   t.deepEqual(actionFor('c', { ctrl: true }), { type: 'quit' })
+})
+
+test('midi names a device, and a blank one is turned down', (t) => {
+  t.is(readSettings(settingsFile({})).settings.midi, undefined)
+  t.is(readSettings(settingsFile({ midi: 'keystep' })).settings.midi, 'keystep')
+  const { problems } = readSettings(settingsFile({ midi: ' ' }))
+  t.regex(problems.join('\n'), /"midi" .*must be auto, off or part/v)
+})
+
+test('learned knobs are kept in the file beside the other settings', (t) => {
+  const file = settingsFile({ output: 'sox', other: 1 })
+  const knobs = {
+    'space.return': { device: 'Pads', channel: 1, controller: 21 },
+  }
+  t.is(saveMidiKnobs(knobs, file), undefined)
+  t.deepEqual(readSettings(file).knobs, knobs)
+  saveMidiKnobs({}, file)
+  t.deepEqual(JSON.parse(fs.readFileSync(file, 'utf8')), {
+    output: 'sox',
+    other: 1,
+  })
 })

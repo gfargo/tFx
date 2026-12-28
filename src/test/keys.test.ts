@@ -27,6 +27,8 @@ test('the default keys do what they did before the keys setting', (t) => {
   t.is(actionFor('', { ctrl: true, upArrow: true }), undefined)
   t.is(actionFor(')', { shift: true }), undefined)
   t.is(actionFor('', { return: true }), undefined)
+  t.deepEqual(actionFor('l', {}), { type: 'learn' })
+  t.deepEqual(actionFor('L', { shift: true }), { type: 'learn' })
   t.deepEqual(actionFor(',', {}), { type: 'look', step: -1 })
   t.deepEqual(actionFor('.', {}), { type: 'look', step: 1 })
   t.deepEqual(actionFor('7', {}), { type: 'lookAt', index: 6 })

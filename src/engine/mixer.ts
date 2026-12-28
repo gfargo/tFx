@@ -185,6 +185,10 @@ export class HubMixer {
   private send = new Float32Array(0)
   private output = new Float32Array(0)
   private beat = 0
+  /**
+  The sends and returns as the last block ended, to ease from.
+  */
+  private readonly levels = new Map<string, number>()
 
   constructor(state: FxState) {
     this.state = state
@@ -261,6 +265,8 @@ export class HubMixer {
 
   remove(strip: string): void {
     this.inputs.delete(strip)
+    this.levels.delete(`${strip} space`)
+    this.levels.delete(`${strip} echo`)
   }
 
   /**
@@ -325,14 +331,19 @@ export class HubMixer {
       input.take(this.send, this.frame, frames)
       const strip = stripOf(this.state, name)
       if (strip.muted || input.peak < SILENT_PEAK) {
+        this.levels.delete(`${name} space`)
+        this.levels.delete(`${name} echo`)
         continue
       }
 
       anySound = true
+      const toSpace = this.ease(`${name} space`, strip.sendA, frames)
+      const toEcho = this.ease(`${name} echo`, strip.sendB, frames)
       for (let index = 0; index < length; index++) {
         const sample = this.send[index]!
-        space.buffer[index]! += sample * strip.sendA
-        echo.buffer[index]! += sample * strip.sendB
+        const frame = Math.floor(index / CHANNELS) + 1
+        space.buffer[index]! += sample * (toSpace.from + toSpace.step * frame)
+        echo.buffer[index]! += sample * (toEcho.from + toEcho.step * frame)
       }
     }
 
@@ -350,15 +361,17 @@ export class HubMixer {
       // A bus with nothing coming in and nothing left ringing can rest.
       if (this.state.bypass[name] || (!anySound && bus.chain.tail() === 0)) {
         bus.peak *= METER_FALL
+        this.levels.delete(name)
         continue
       }
 
       bus.chain.setBeat(this.beat)
       bus.chain.process(bus.buffer, frames)
-      const level = this.state.returns[name]
+      const level = this.ease(name, this.state.returns[name], frames)
       let peak = bus.peak * METER_FALL
       for (let index = 0; index < length; index++) {
-        const sample = bus.buffer[index]! * level
+        const frame = Math.floor(index / CHANNELS) + 1
+        const sample = bus.buffer[index]! * (level.from + level.step * frame)
         output[index]! += sample
         peak = Math.max(peak, Math.abs(sample))
       }
@@ -378,6 +391,21 @@ export class HubMixer {
     master.peak = peak
     this.frame += frames
     return output.subarray(0, length)
+  }
+
+  /**
+  A send or return on its way to `target` over a block of `frames`, so one
+  turned while sound plays doesn't click. One with nothing playing before
+  it starts there.
+  */
+  private ease(
+    key: string,
+    target: number,
+    frames: number
+  ): { from: number; step: number } {
+    const from = this.levels.get(key) ?? target
+    this.levels.set(key, target)
+    return { from, step: (target - from) / frames }
   }
 
   /**

@@ -9,6 +9,7 @@ export const FLAGS = {
   output: { type: 'string' },
   stream: { type: 'string' },
   latency: { type: 'number' },
+  midi: { type: 'string' },
   sync: { type: 'boolean', default: false },
   demo: { type: 'boolean', default: false },
   force: { type: 'boolean', default: false },

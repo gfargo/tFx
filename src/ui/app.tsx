@@ -21,6 +21,7 @@ import {
 import { actionKeyLabel, type SharedAction } from '@gfargo/tsoundkit/keymap'
 import { splitKeys } from '@gfargo/tsoundkit/keys'
 import { MessageBoard } from '@gfargo/tsoundkit/messages'
+import { type MidiInput, midiPart } from '@gfargo/tsoundkit/midi-input'
 import { syncWords as syncWordsFor } from '@gfargo/tsoundkit/sync'
 import { TapTempo } from '@gfargo/tsoundkit/tempo'
 import {
@@ -48,7 +49,9 @@ import {
   stripOf,
 } from '../engine/state.js'
 import { FX_KEYS } from '../keys.js'
-import { fixedHelpNotes, helpSections } from './help.js'
+import { fixedHelpNotes, helpSections, midiHelpNotes } from './help.js'
+import { controlText, type MidiKnobs, settingId } from './midi-knobs.js'
+import { useMidiKnobs } from './use-midi-knobs.js'
 import {
   type Action,
   actionFor,
@@ -90,9 +93,14 @@ export type EngineLink = {
 
 /**
 A problem from start-up, with the few words that show when the window is
-narrow.
+narrow, and what it is about where it can come right, as a MIDI device can
+be plugged in.
 */
-export type StartProblem = { text: string; short?: string | undefined }
+export type StartProblem = {
+  text: string
+  short?: string | undefined
+  id?: string
+}
 
 export type AppProps = {
   readonly initial: FxState
@@ -121,6 +129,20 @@ export type AppProps = {
   back (false), so the demo band can stop and go on with tFx.
   */
   readonly onSuspend?: (suspended: boolean) => void
+  /**
+  The MIDI controllers whose knobs move the settings. Missing with
+  `--midi off` and where MIDI can't be used; `noMidi` then says which.
+  */
+  readonly midi?: Pick<MidiInput, 'listen' | 'devices'> | undefined
+  readonly noMidi?: string
+  /**
+  The knobs learned before, by the setting each moves.
+  */
+  readonly midiKnobs?: MidiKnobs
+  /**
+  Called when a knob is learned or cleared, to save them.
+  */
+  readonly onMidiKnobs?: (knobs: MidiKnobs) => void
 }
 
 type Sound =
@@ -347,12 +369,16 @@ export default function App({
   sync = false,
   demo = false,
   onSuspend,
+  midi,
+  noMidi,
+  midiKnobs: learned,
+  onMidiKnobs,
 }: AppProps) {
   type Joined = { name: string; app: string }
   const { exit, suspendTerminal } = useApp()
   const { columns, rows: windowRows } = useWindowSize()
   const board = useMemo(() => messages ?? new MessageBoard(), [messages])
-  const message = useMessages(board)
+  const boardMessage = useMessages(board)
   const [joinedShown, setJoinedShown] = useState<Joined[]>([])
   const joined = joinedShown
   // The apps as of the last message, so keys see the rows as they are now.
@@ -362,10 +388,11 @@ export default function App({
     setJoinedShown(joinedRef.current)
   }, [])
 
-  const rowsNow = useCallback(
-    () => rackRows(joinedRef.current.map((each) => each.name)),
+  const appsNow = useCallback(
+    () => joinedRef.current.map((each) => each.name),
     []
   )
+  const rowsNow = useCallback(() => rackRows(appsNow()), [appsNow])
   const [rackShown, setRackShown] = useState<RackState>(() =>
     startRack(initial, rackRows([]))
   )
@@ -406,12 +433,15 @@ export default function App({
 
   useEffect(() => {
     for (const [index, problem] of problems.entries()) {
-      const { text, short } =
-        typeof problem === 'string'
-          ? { text: problem, short: undefined }
-          : problem
+      const {
+        text,
+        short,
+        id = `start:${index}`,
+      }: StartProblem = typeof problem === 'string'
+        ? { text: problem }
+        : problem
       board.problem(text, {
-        id: `start:${index}`,
+        id,
         ...(short !== undefined && { short }),
       })
     }
@@ -525,6 +555,17 @@ export default function App({
     [engine, board, setJoined, setRack]
   )
 
+  const midiKnobs = useMidiKnobs({
+    midi,
+    noMidi,
+    initial: learned,
+    onChange: onMidiKnobs,
+    board,
+    rackRef,
+    setRack,
+    appsNow,
+  })
+
   // "clip" shows for a moment after the master hits the limiter.
   useEffect(() => {
     if (!clipping) {
@@ -587,7 +628,7 @@ export default function App({
     width: width - 2,
     height: height - 3 - failureLines,
     problems: board.recall(),
-    notes: fixedHelpNotes(),
+    notes: [...fixedHelpNotes(), ...midiHelpNotes(midiKnobs.assigned)],
     sync:
       syncWords === undefined
         ? undefined
@@ -704,6 +745,11 @@ export default function App({
         return
       }
 
+      case 'learn': {
+        midiKnobs.startLearning()
+        return
+      }
+
       case 'bringBack': {
         bringBack()
         return
@@ -736,7 +782,7 @@ export default function App({
 
       // With the help open, ↑ ↓ and the page keys turn its pages, and only
       // closing it, suspending and quitting act.
-      if (help.onKey(oneKey)) {
+      if (midiKnobs.learnKey(oneKey, action) || help.onKey(oneKey)) {
         continue
       }
 
@@ -769,6 +815,7 @@ export default function App({
       sound={sound}
       syncWords={syncWords}
       apps={joined.length}
+      midi={midiKnobs.devices}
       width={width - 2}
     />
   )
@@ -798,6 +845,7 @@ export default function App({
     hidden,
   } = rackView({ rack, joined, snapshot, width, height, failureLines })
 
+  const message = midiKnobs.prompt ?? boardMessage
   return (
     <Box flexDirection="column" paddingX={1}>
       {header}
@@ -865,6 +913,7 @@ export default function App({
             state={rack.state}
             row={selected}
             knob={knob}
+            midiKnobs={midiKnobs.assigned}
             perPage={layout.panelKnobs}
             width={width - 2}
           />
@@ -886,7 +935,7 @@ export default function App({
         )
       ) : undefined}
       {message === undefined || layout.description ? (
-        <Footer width={width - 2} />
+        <Footer width={width - 2} midi={midiKnobs.devices.length > 0} />
       ) : (
         <MessageLine message={message} width={width - 2} />
       )}
@@ -903,6 +952,10 @@ type HeaderProps = {
   */
   readonly syncWords: readonly string[] | undefined
   readonly apps: number
+  /**
+  The MIDI controllers listened to, by name.
+  */
+  readonly midi?: readonly string[]
   readonly width: number
 }
 
@@ -932,6 +985,7 @@ export const headerPartsFor = ({
   sound,
   syncWords,
   apps,
+  midi = [],
 }: Omit<HeaderProps, 'width'>): HeaderPart[] =>
   headerParts([
     { text: 'tFx', bold: true, color: COLORS.brand },
@@ -946,6 +1000,7 @@ export const headerPartsFor = ({
       dim: true,
     },
     soundHeaderPart(sound),
+    midiPart(midi),
   ])
 
 function Header({ width, sound, ...rest }: HeaderProps) {
@@ -1135,6 +1190,7 @@ type PanelProps = {
   readonly state: FxState
   readonly row: Extract<Row, { kind: 'bus' }>
   readonly knob: number
+  readonly midiKnobs: MidiKnobs
   /**
   Knobs on a page: Tab goes on to the next.
   */
@@ -1142,7 +1198,7 @@ type PanelProps = {
   readonly width: number
 }
 
-function Panel({ state, row, knob, perPage, width }: PanelProps) {
+function Panel({ state, row, knob, midiKnobs, perPage, width }: PanelProps) {
   const knobs = rowKnobs(state, row)
   const { page, pages, first } = knobPage(knob, knobs.length, perPage)
   const color = COLORS[row.bus]
@@ -1166,6 +1222,7 @@ function Panel({ state, row, knob, perPage, width }: PanelProps) {
         knobs.slice(first, first + perPage).map((each, index) => {
           const reading = knobReading(state, each)
           const on = first + index === knob
+          const control = midiKnobs[settingId(state, each)]
           return (
             <Text key={each.label + String(first + index)} wrap="truncate-end">
               <Text color={COLORS.brand}>{on ? '▸ ' : '  '}</Text>
@@ -1176,6 +1233,12 @@ function Panel({ state, row, knob, perPage, width }: PanelProps) {
                 {levelBar(reading.position, bar)}
               </Text>
               <Text> {reading.text}</Text>
+              {control === undefined ? undefined : (
+                <Text dimColor>
+                  {'  '}
+                  {controlText(control)}
+                </Text>
+              )}
             </Text>
           )
         })
@@ -1255,14 +1318,15 @@ The footer's keys, left to right, with the order they go in when the
 window is narrow: the lowest number goes first. "? help" always stays.
 A function, so the shared keys show where the `keys` setting put them.
 */
-const footerParts = (): Array<
-  readonly [keys: string, what: string, drop: number]
-> => [
+const footerParts = (
+  midi: boolean
+): Array<readonly [keys: string, what: string, drop: number]> => [
   ['↑↓', 'row', 4],
   ['Tab', 'knob', 5],
   ['←→', 'turn', 6],
   [', .', 'look', 1],
   ['M', 'mute', 3],
+  ...(midi ? [['L', 'learn', 0] as const] : []),
   [keyLabel('silence'), 'silence', 2],
   [keyLabel('quit'), 'quit', 7],
   [keyLabel('help'), 'help', Infinity],
@@ -1270,10 +1334,10 @@ const footerParts = (): Array<
 
 /**
 The footer's text for a width: as many of its keys as fit, two spaces
-apart, keeping the help key.
+apart, keeping the help key. L shows once a MIDI controller is there.
 */
-export const footerText = (width: number): string => {
-  let parts = footerParts()
+export const footerText = (width: number, midi = false): string => {
+  let parts = footerParts(midi)
   const text = () => parts.map(([keys, what]) => `${keys} ${what}`).join('  ')
   while (cellWidth(text()) > width && parts.length > 1) {
     const lowest = Math.min(...parts.map((part) => part[2]))
@@ -1283,10 +1347,16 @@ export const footerText = (width: number): string => {
   return text()
 }
 
-function Footer({ width }: { readonly width: number }) {
+function Footer({
+  width,
+  midi,
+}: {
+  readonly width: number
+  readonly midi: boolean
+}) {
   return (
     <Text dimColor wrap="truncate-end">
-      {footerText(width)}
+      {footerText(width, midi)}
     </Text>
   )
 }

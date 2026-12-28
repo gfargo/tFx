@@ -17,11 +17,12 @@ const turn = (key, frames) =>
 
 // The demo band runs alongside, so the rack has three apps sending: drums,
 // bass and keys. It takes a moment to join.
+// --midi off keeps a controller that's plugged in out of the header.
 export const SCENES = [
   {
     name: 'tfx-demo.gif',
     size: [80, 22],
-    args: ['--demo', '--look', 'dub', '--tempo', '112'],
+    args: ['--midi', 'off', '--demo', '--look', 'dub', '--tempo', '112'],
     start: 2500,
     keys: [
       'frame:900',
@@ -51,27 +52,27 @@ export const SCENES = [
   {
     name: 'tfx-rack',
     size: [80, 22],
-    args: ['--demo', '--look', 'dub', '--tempo', '112'],
+    args: ['--midi', 'off', '--demo', '--look', 'dub', '--tempo', '112'],
     start: 2500,
     keys: ['Up', 'Right', ']', ']', ']', ']', ']', 1500],
   },
   {
     name: 'tfx-echo',
     size: [80, 22],
-    args: ['--demo', '--look', 'wash', '--tempo', '112'],
+    args: ['--midi', 'off', '--demo', '--look', 'wash', '--tempo', '112'],
     start: 2500,
     keys: ['Down', 'Down', 'Down', 'Down', 1500],
   },
   {
     name: 'tfx-empty',
     size: [80, 22],
-    args: ['--look', 'room'],
+    args: ['--midi', 'off', '--look', 'room'],
     keys: [600],
   },
   {
     name: 'tfx-help',
     size: [100, 30],
-    args: [],
+    args: ['--midi', 'off'],
     keys: ['?'],
     wait: 300,
   },

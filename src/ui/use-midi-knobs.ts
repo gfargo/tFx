@@ -1,3 +1,4 @@
+import process from 'node:process'
 import type { Key } from 'ink'
 import {
   type RefObject,
@@ -239,6 +240,11 @@ export const useMidiKnobs = ({
         moves.add({ device, channel: channel + 1, controller }, value)
       },
       devices({ connected, gone }) {
+        if (connected.length > 0) {
+          // One plugged in again may have been turned meanwhile.
+          gripsRef.current.clear()
+        }
+
         setDevices([...midi.devices])
         board.resolve('midi')
         board.notice(
@@ -254,9 +260,18 @@ export const useMidiKnobs = ({
         board.problem(text, { id: 'midi' })
       },
     })
+    // A knob turned while tFx was suspended isn't heard, so it has to reach
+    // its setting again. Moves from before that are too old to go by.
+    const onResume = () => {
+      moves.clear()
+      gripsRef.current.clear()
+    }
+
+    process.on('SIGCONT', onResume)
     return () => {
+      process.off('SIGCONT', onResume)
       stop()
-      moves.close()
+      moves.clear()
     }
   }, [midi, board])
 

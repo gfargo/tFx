@@ -31,7 +31,7 @@ const PAD_SECONDS = 0.004
 /**
 How long the wait has to be longer than needed before it shrinks.
 */
-const SHRINK_AFTER_SECONDS = 4
+const SHRINK_AFTER_SECONDS = 20
 
 /**
 Blocks more than this far from where they belong are dropped: an app whose
@@ -39,13 +39,44 @@ clock jumped, or one that was stopped with Ctrl+Z.
 */
 const FAR_SECONDS = 1
 
+/**
+How far a block's time may be from the end of the block before it and still
+follow straight on. An app's blocks are one unbroken sound, but their times
+wobble: each is rounded to a frame on both sides, and read off clocks that
+are nudged to follow the players. Placed by its time alone, a block leaves
+a gap or an overlap of a frame or more at its seam, a crackle under
+everything held.
+*/
+const FOLLOW_SECONDS = 0.02
+
+/**
+How many blocks in a row must be further off than that before the sound is
+moved to match, so that one stray time doesn't move it.
+*/
+const MOVE_AFTER_BLOCKS = 20
+
+/**
+The fade where the sound has to break: when it runs dry, starts again after
+that, or is moved.
+*/
+const SEAM_SECONDS = 0.003
+
+/**
+The least the wait shrinks by, since each time it does the sound is moved.
+*/
+const LEAST_SHRINK_SECONDS = 0.005
+
 const METER_FALL = 0.94
+
+const SILENT_PEAK = 1e-4
 
 /**
 One app's send, laid out on tFx's own timeline. Each block goes where the
 app says it is heard, plus a small wait that grows when blocks come late
 and shrinks again when they come early, so the effects follow the dry
-sound as closely as the trip between the two processes allows.
+sound as closely as the trip between the two processes allows. A block
+follows straight on from the one before unless their times have really
+parted.
 */
 export class AppInput {
   readonly ring = new Float32Array(RING_FRAMES * CHANNELS)
@@ -61,10 +92,38 @@ export class AppInput {
   The first frame no block has filled yet.
   */
   private coveredUntil = -1
+  /**
+  Frames of the fade in done since the sound last broke.
+  */
+  private fadedIn = Infinity
+  /**
+  The end of the sound from before the break, which the fade in goes over,
+  and the start of the sound after it. Between the two, if the second is
+  later, nothing plays.
+  */
+  private brokeAt = -1
+  private resumesAt = -1
+  /**
+  Blocks in a row whose times are away from the end of the one before.
+  */
+  private astray = 0
+  /**
+  Whether the wait shrank, so the next block moves to match.
+  */
+  private moving = false
   private headroomLow = Infinity
   private headroomSince = 0
+  /**
+  The last frame played, which dies away when the sound runs dry.
+  */
+  private lastLeft = 0
+  private lastRight = 0
   private readonly pad = Math.round(PAD_SECONDS * SAMPLE_RATE)
   private readonly maxDelay = Math.round(MAX_DELAY_SECONDS * SAMPLE_RATE)
+  private readonly follow = Math.round(FOLLOW_SECONDS * SAMPLE_RATE)
+  private readonly seam = Math.round(SEAM_SECONDS * SAMPLE_RATE)
+  private readonly leastShrink = Math.round(LEAST_SHRINK_SECONDS * SAMPLE_RATE)
+  private readonly dieAway = Math.exp(-5 / this.seam)
 
   /**
   Seconds after the dry sound that this app's effects are heard.
@@ -84,9 +143,14 @@ export class AppInput {
     }
 
     const frames = audio.length / CHANNELS
+    const first = this.coveredUntil < 0
 
     this.blocks++
     let start = at + this.delayFrames
+    if (!first && this.coveredUntil >= next && !this.hasParted(start)) {
+      start = this.coveredUntil
+    }
+
     const headroom = start - next
     if (headroom < 0) {
       // The wait starts at nothing and grows to fit the first blocks, so
@@ -103,28 +167,33 @@ export class AppInput {
     }
 
     this.shrink(start - next, next)
-    // Never write over the part that is being played.
-    const from = Math.max(start, next)
-    for (let frame = from; frame < start + frames; frame++) {
-      const source = (frame - start) * CHANNELS
-      const slot = (frame % RING_FRAMES) * CHANNELS
-      this.ring[slot] = audio[source]!
-      this.ring[slot + 1] = audio[source + 1]!
+    if (!first && start !== this.coveredUntil) {
+      this.fadedIn = 0
+      this.brokeAt = this.coveredUntil
+      this.resumesAt = start
     }
 
-    this.coveredUntil = Math.max(this.coveredUntil, start + frames)
+    this.write(audio, start, next)
+    this.coveredUntil = Math.max(next, start + frames)
   }
 
   /**
-  Add `frames` frames from `from` on into `target`, times `gain`, and clear
-  them, so a gap in the app's blocks plays as silence rather than old sound.
+  Put `frames` frames from `from` on into `target`, and clear them, so a gap
+  in the app's blocks plays as silence rather than old sound. The sound dies
+  away into a gap rather than stopping dead.
   */
   take(target: Float32Array, from: number, frames: number): void {
     let peak = this.peak * METER_FALL
     for (let index = 0; index < frames; index++) {
-      const slot = ((from + index) % RING_FRAMES) * CHANNELS
-      const left = this.ring[slot]!
-      const right = this.ring[slot + 1]!
+      const frame = from + index
+      const slot = (frame % RING_FRAMES) * CHANNELS
+      const dry =
+        frame >= this.coveredUntil ||
+        (frame >= this.brokeAt && frame < this.resumesAt)
+      const left = dry ? this.lastLeft * this.dieAway : this.ring[slot]!
+      const right = dry ? this.lastRight * this.dieAway : this.ring[slot + 1]!
+      this.lastLeft = Math.abs(left) < SILENT_PEAK ? 0 : left
+      this.lastRight = Math.abs(right) < SILENT_PEAK ? 0 : right
       this.ring[slot] = 0
       this.ring[slot + 1] = 0
       target[index * CHANNELS] = left
@@ -133,6 +202,41 @@ export class AppInput {
     }
 
     this.peak = peak
+  }
+
+  /**
+  Whether a block that belongs at `start` is really away from the end of the
+  one before, and not just by the wobble of its time.
+  */
+  private hasParted(start: number): boolean {
+    this.astray =
+      Math.abs(start - this.coveredUntil) > this.follow ? this.astray + 1 : 0
+    if (!this.moving && this.astray < MOVE_AFTER_BLOCKS) {
+      return false
+    }
+
+    this.moving = false
+    this.astray = 0
+    return true
+  }
+
+  /**
+  Write a block at `start`, never over the part that is being played. After
+  a break it fades in, over whatever was still to play there.
+  */
+  private write(audio: Float32Array, start: number, next: number): void {
+    const from = Math.max(start, next)
+    const end = start + audio.length / CHANNELS
+    for (let frame = from; frame < end; frame++) {
+      const source = (frame - start) * CHANNELS
+      const slot = (frame % RING_FRAMES) * CHANNELS
+      const level = Math.min(1, this.fadedIn / this.seam)
+      const under = frame < this.brokeAt ? 1 - level : 0
+      this.ring[slot] = audio[source]! * level + this.ring[slot]! * under
+      this.ring[slot + 1] =
+        audio[source + 1]! * level + this.ring[slot + 1]! * under
+      this.fadedIn++
+    }
   }
 
   /**
@@ -145,9 +249,13 @@ export class AppInput {
       return
     }
 
-    const spare = this.headroomLow - this.pad * 2
-    if (spare > 0) {
-      this.delayFrames = Math.max(0, this.delayFrames - Math.floor(spare / 2))
+    const less = Math.min(
+      this.delayFrames,
+      Math.floor((this.headroomLow - this.pad * 2) / 2)
+    )
+    if (less >= this.leastShrink) {
+      this.delayFrames -= less
+      this.moving = true
     }
 
     this.headroomLow = Infinity
@@ -168,8 +276,6 @@ type Bus = {
 
 const kindsOf = (spec: ChainSpec): string =>
   spec.slots.map((slot) => slot.effect).join(',')
-
-const SILENT_PEAK = 1e-4
 
 /**
 What tFx plays: every app's send, split to the Space and Echo buses by its

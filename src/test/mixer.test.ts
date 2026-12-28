@@ -47,7 +47,95 @@ test('a block is laid out where the app says it is heard', (t) => {
   t.is(out[999 * CHANNELS], 0)
   t.is(out[1000 * CHANNELS], 0.5)
   t.is(out[1063 * CHANNELS], 0.5)
-  t.is(out[1064 * CHANNELS], 0)
+  // Then it dies away within a few milliseconds.
+  t.true(Math.abs(out[1064 * CHANNELS]!) < 0.5)
+  t.is(out[1500 * CHANNELS], 0)
+})
+
+/**
+Send a 220 Hz tone in blocks of 220 frames, each `ahead` frames early and
+its time off by `wobble(index)` frames, and return the left channel as it
+is played, with the largest step from one sample to the next.
+*/
+const playTone = (
+  wobble: (index: number) => number,
+  { blocks = 400, ahead = 1000, skip = -1 } = {}
+) => {
+  const input = new AppInput()
+  const out: number[] = []
+  for (let index = 0; index < blocks; index++) {
+    const from = index * 220
+    const tone = new Float32Array(220 * CHANNELS).map(
+      (_, at) =>
+        0.5 *
+        Math.sin(
+          (2 * Math.PI * 220 * (from + Math.floor(at / CHANNELS))) / SAMPLE_RATE
+        )
+    )
+    if (index !== skip) {
+      input.place(tone, from + ahead + wobble(index), from)
+    }
+
+    const played = new Float32Array(220 * CHANNELS)
+    input.take(played, from, 220)
+    for (let frame = 0; frame < 220; frame++) {
+      out.push(played[frame * CHANNELS]!)
+    }
+  }
+
+  let step = 0
+  for (let at = 1; at < out.length; at++) {
+    step = Math.max(step, Math.abs(out[at]! - out[at - 1]!))
+  }
+
+  return { input, out, step }
+}
+
+/**
+The steepest step of the tone itself, with a little room.
+*/
+const TONE_STEP = ((0.5 * 2 * Math.PI * 220) / SAMPLE_RATE) * 1.01
+
+test('blocks whose times wobble play as one unbroken sound', (t) => {
+  const { step } = playTone((index) => ((index * 7) % 5) - 2)
+  t.true(step <= TONE_STEP, `stepped by ${step}`)
+})
+
+test('one stray time does not move the sound', (t) => {
+  const { step } = playTone((index) => (index === 200 ? 1500 : 0))
+  t.true(step <= TONE_STEP, `stepped by ${step}`)
+})
+
+test('an app whose clock really moves is followed, without a click', (t) => {
+  for (const moved of [1500, -900]) {
+    const { out, step } = playTone((index) => (index < 100 ? 0 : moved), {
+      ahead: 2000,
+    })
+    t.true(step < 0.03, `stepped by ${step}`)
+    // By the end each frame plays where its time says.
+    const at = 60_000
+    const expected =
+      0.5 * Math.sin((2 * Math.PI * 220 * (at - 2000 - moved)) / SAMPLE_RATE)
+    t.true(Math.abs(out[at]! - expected) < 1e-3)
+  }
+})
+
+test('running dry and starting again fades rather than clicks', (t) => {
+  // Blocks that arrive just in time, then one that never does.
+  const { step } = playTone(() => 0, { ahead: 0, skip: 201 })
+  t.true(step < 0.03, `stepped by ${step}`)
+})
+
+test('the wait shrinks once blocks come early for long enough', (t) => {
+  const input = new AppInput()
+  input.place(block(220), 0, 4000)
+  const waited = input.delayFrames
+  t.true(waited >= 4000)
+  for (let index = 1; index < 9000; index++) {
+    input.place(block(220), index * 220 + 4000, index * 220)
+  }
+
+  t.true(input.delayFrames < waited)
 })
 
 test('a late block makes the wait grow, up to its limit', (t) => {

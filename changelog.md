@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.0](https://github.com/gfargo/tFx/compare/v0.9.0...v0.10.0) (2026-12-28)
+
+
+### 🌟 New Features
+
+* know more MIDI controllers ([#49](https://github.com/gfargo/tFx/issues/49)) ([b9a52ce](https://github.com/gfargo/tFx/commit/b9a52ce660ca05ec5805a1aff039a3f11ee1415b))
+
 ## [0.9.0](https://github.com/gfargo/tFx/compare/v0.8.5...v0.9.0) (2026-12-28)
 
 

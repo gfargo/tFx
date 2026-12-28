@@ -185,7 +185,8 @@ test('learned knobs are kept in the file beside the other settings', (t) => {
   const file = settingsFile({ output: 'sox', other: 1 })
   const knobs = {
     'space.return': { device: 'Pads', channel: 1, controller: 21 },
-  }
+    'echo.return': 'none',
+  } as const
   t.is(saveMidiKnobs(knobs, file), undefined)
   t.deepEqual(readSettings(file).knobs, knobs)
   saveMidiKnobs({}, file)

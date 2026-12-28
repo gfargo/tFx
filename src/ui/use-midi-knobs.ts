@@ -8,17 +8,17 @@ import {
 } from 'react'
 import type { MessageBoard, ShownMessage } from '@gfargo/tsoundkit/messages'
 import type { MidiInput } from '@gfargo/tsoundkit/midi-input'
+import { controlText, knobsNow, settingOf } from './midi-defaults.js'
 import {
   assign,
   type Control,
   type ControlMove,
   ControlMoves,
-  controlText,
+  controlKey,
   findKnob,
   type Grip,
   type MidiKnobs,
   moveKnob,
-  sameControl,
   settingId,
   settingName,
   unassign,
@@ -63,8 +63,14 @@ export const learnPrompt = (
   }
 }
 
+/**
+What tFx needs of the MIDI devices.
+*/
+export type Controllers = Pick<MidiInput, 'listen' | 'devices'> &
+  Partial<Pick<MidiInput, 'listensTo'>>
+
 type MidiKnobsOptions = {
-  readonly midi: Pick<MidiInput, 'listen' | 'devices'> | undefined
+  readonly midi: Controllers | undefined
   /**
   Why there's no `midi`, for L to say.
   */
@@ -78,8 +84,9 @@ type MidiKnobsOptions = {
   readonly rackRef: Readonly<RefObject<RackState>>
   readonly setRack: (change: (current: RackState) => RackState) => void
   /**
-  The apps sending now, by name.
+  The apps sending, by name, in the Rack's order: as drawn, and now.
   */
+  readonly apps: readonly string[]
   readonly appsNow: () => readonly string[]
 }
 
@@ -95,15 +102,26 @@ export const useMidiKnobs = ({
   board,
   rackRef,
   setRack,
+  apps,
   appsNow,
 }: MidiKnobsOptions) => {
   const [devices, setDevices] = useState(() => midi?.devices ?? [])
-  const [assigned, setAssigned] = useState(initial)
-  const assignedRef = useRef(assigned)
+  // What the user chose, which is what is saved.
+  const [own, setOwn] = useState(initial)
+  const ownRef = useRef(own)
   // The setting L is waiting to put a knob on, by its id.
   const [learning, setLearning] = useState<string | undefined>(undefined)
   const learningRef = useRef(learning)
+  // By the control, which stays where it is whatever it moves.
   const gripsRef = useRef(new Map<string, Grip>())
+
+  // The knobs on settings: the user's, and those the devices start with.
+  const assigned = knobsNow(own, devices, { apps, listensTo: midi?.listensTo })
+  const controlOn = (id: string): Control | undefined =>
+    knobsNow(ownRef.current, midi?.devices ?? [], {
+      apps: appsNow(),
+      listensTo: midi?.listensTo,
+    })[id]
 
   const learn = (id: string | undefined) => {
     learningRef.current = id
@@ -111,8 +129,8 @@ export const useMidiKnobs = ({
   }
 
   const reassign = (knobs: MidiKnobs) => {
-    assignedRef.current = knobs
-    setAssigned(knobs)
+    ownRef.current = knobs
+    setOwn(knobs)
     onChange?.(knobs)
   }
 
@@ -140,16 +158,18 @@ export const useMidiKnobs = ({
     const start = learned === undefined ? '' : `${learned}. `
     const { state } = rackRef.current
     const knob = findKnob(state, id, appsNow())
+    const key = controlKey(control)
+    const last = values.at(-1) ?? 0
     if (knob === undefined) {
-      gripsRef.current.delete(id)
+      gripsRef.current.set(key, { at: last })
       board.notice(`${start}${name} isn't there to turn now`)
       return
     }
 
-    const before = gripsRef.current.get(id)
+    const before = gripsRef.current.get(key)
     const moved = moveKnob(state, knob, values, before)
     if (moved.grip !== undefined) {
-      gripsRef.current.set(id, moved.grip)
+      gripsRef.current.set(key, moved.grip)
     }
 
     if (moved.state !== state) {
@@ -158,7 +178,7 @@ export const useMidiKnobs = ({
 
     const { text } = knobReading(moved.state, knob)
     if (moved.waiting) {
-      const way = wayToTurn(state, knob, values.at(-1) ?? 0)
+      const way = wayToTurn(state, knob, last)
       board.notice(
         `${start}${name} is at ${text}: turn ${controlText(control)} ${way} to reach it`,
         { short: `${name} ${text}: turn ${controlText(control)} ${way}` }
@@ -167,7 +187,7 @@ export const useMidiKnobs = ({
       board.notice(learned)
     } else if (settingUnderCursor() !== id) {
       board.notice(`${name}: ${text}`)
-    } else if (before !== undefined && before.set === undefined) {
+    } else if (before !== undefined && before.on === undefined) {
       // In place of the message that asked for it to be turned.
       board.notice(`${controlText(control)} moves ${name}`)
     }
@@ -177,39 +197,26 @@ export const useMidiKnobs = ({
   const hearControls = useEffectEvent((moves: Iterable<ControlMove>) => {
     for (const move of moves) {
       const { control } = move
+      const had = settingOf(ownRef.current, control, appsNow())
       const id = learningRef.current
       if (id !== undefined) {
-        const had = Object.keys(assignedRef.current).find(
-          (each) =>
-            each !== id && sameControl(assignedRef.current[each]!, control)
-        )
         learn(undefined)
-        gripsRef.current.delete(id)
-        if (had !== undefined) {
-          gripsRef.current.delete(had)
-        }
-
-        reassign(assign(assignedRef.current, id, control))
+        reassign(assign(ownRef.current, id, control))
         followControl(
           id,
           move,
-          `${controlText(control)} moves ${settingName(id) ?? id}${had === undefined ? '' : `, not ${settingName(had) ?? had}`}`
+          `${controlText(control)} moves ${settingName(id) ?? id}${had === undefined || had === id ? '' : `, not ${settingName(had) ?? had}`}`
         )
-        continue
-      }
-
-      const ids = Object.keys(assignedRef.current).filter((each) =>
-        sameControl(assignedRef.current[each]!, control)
-      )
-      for (const each of ids) {
-        followControl(each, move)
-      }
-
-      if (ids.length === 0) {
+      } else if (had === undefined) {
+        gripsRef.current.set(controlKey(control), {
+          at: move.values.at(-1) ?? 0,
+        })
         board.notice(
           `${controlText(control)} isn't on a setting: pick one, press L and move it`,
           { once: 'unassigned' }
         )
+      } else {
+        followControl(had, move)
       }
     }
   })
@@ -264,7 +271,7 @@ export const useMidiKnobs = ({
     }
 
     // Without MIDI a knob can still be cleared.
-    if (midi === undefined && assignedRef.current[id] === undefined) {
+    if (midi === undefined && controlOn(id) === undefined) {
       board.notice(noMidi)
       return
     }
@@ -290,12 +297,13 @@ export const useMidiKnobs = ({
 
     learn(undefined)
     if (key.backspace || key.delete) {
-      const control = assignedRef.current[id]
+      const control = controlOn(id)
       if (control !== undefined) {
-        gripsRef.current.delete(id)
-        reassign(unassign(assignedRef.current, id))
+        reassign(unassign(ownRef.current, id))
+        // One put here from the setting it starts on goes back to it.
+        const back = settingOf(ownRef.current, control, appsNow())
         board.notice(
-          `${controlText(control)} no longer moves ${settingName(id) ?? id}`
+          `${controlText(control)} no longer moves ${settingName(id) ?? id}${back === undefined ? '' : `, and is back on ${settingName(back) ?? back}`}`
         )
       }
 

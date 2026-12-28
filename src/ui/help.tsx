@@ -1,7 +1,8 @@
 import { LOOKS } from '@gfargo/tsoundkit/fx'
 import { actionKeyLabel, helpRows } from '@gfargo/tsoundkit/keymap'
 import { FX_KEYS } from '../keys.js'
-import { controlText, type MidiKnobs, settingName } from './midi-knobs.js'
+import { controlText } from './midi-defaults.js'
+import { type Control, settingName } from './midi-knobs.js'
 
 export type HelpSections = ReadonlyArray<
   readonly [string, ReadonlyArray<readonly [string, string]>]
@@ -59,7 +60,9 @@ export const fixedHelpNotes = (): string[] => {
 /**
 The settings that MIDI knobs move, for the help's notes.
 */
-export const midiHelpNotes = (knobs: MidiKnobs): string[] => {
+export const midiHelpNotes = (
+  knobs: Readonly<Record<string, Control>>
+): string[] => {
   const list = Object.entries(knobs).map(
     ([id, control]) => `${controlText(control)} ${settingName(id) ?? id}`
   )

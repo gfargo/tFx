@@ -14,6 +14,7 @@ import {
   type ControlMove,
   ControlMoves,
   findKnob,
+  type MidiKnobs,
   moveKnob,
   readMidiKnobs,
   settingId,
@@ -219,18 +220,21 @@ test('a control has one setting, and a setting one control', (t) => {
   const other = control(1, 'Keys')
   const both = assign(moved, 'space.return', other)
   t.is(Object.keys(both).length, 2)
-  t.deepEqual(unassign(moved, 'echo.return'), {})
+  t.deepEqual(unassign(moved, 'echo.return'), { 'echo.return': 'none' })
 })
 
 test('the setting reads back, leaving out what can’t be used', (t) => {
   t.deepEqual(readMidiKnobs(), { knobs: {}, problems: [] })
-  const good = { 'send.drums.echo': control(21) }
+  const good: MidiKnobs = {
+    'send.drums.echo': control(21),
+    'echo.return': 'none',
+  }
   t.deepEqual(readMidiKnobs(good), { knobs: good, problems: [] })
   const { knobs, problems } = readMidiKnobs({
     ...good,
     'space.nope': control(1),
     'space.return': { ...control(1), channel: 17 },
-    'echo.return': 21,
+    'echo.delay.tone': 21,
   })
   t.deepEqual(knobs, good)
   t.is(problems.length, 3)
@@ -262,4 +266,19 @@ test('many moves pass on as a few, the first at once and the last always', async
   moves.close()
   await delay(60)
   t.is(batches.length, 3)
+})
+
+test('a known device learned under its longer name is still that device', (t) => {
+  const learned = control(21, 'Launchkey MK3 49 LKMK3 MIDI Out')
+  t.deepEqual(readMidiKnobs({ 'space.return': learned }).knobs, {
+    'space.return': control(21, 'Launchkey MK3 49'),
+  })
+})
+
+test('a control that moved one setting does not make the next jump', (t) => {
+  const { state, grip } = turnThrough(initialState(), 'space.return', [102, 64])
+  const other = { ...state, returns: { space: 0.5, echo: 0.9 } }
+  const moved = moveKnob(other, knobOf(other, 'echo.return'), [70], grip)
+  t.true(moved.waiting)
+  t.is(moved.state, other)
 })

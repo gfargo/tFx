@@ -1,4 +1,5 @@
 import { EFFECT_PARAMS, isEffectKind } from '@gfargo/tsoundkit/fx'
+import { midiDeviceName } from '@gfargo/tsoundkit/midi-input'
 import {
   BUSES,
   busKnobs,
@@ -33,20 +34,27 @@ export type Control = {
 }
 
 /**
-The control that moves each setting, by the setting's id: `send.drums.space`,
+In place of a control: the setting was cleared, so no control starts on it.
+*/
+export const NO_KNOB = 'none'
+
+/**
+What the user put on each setting, by the setting's id: `send.drums.space`,
 `space.return` or `echo.delay.feedback`. A setting is named by its effect,
 not by its place in the chain, so a control keeps its setting from look to
-look.
+look. The ones a known device starts with are in midi-defaults.ts.
 */
-export type MidiKnobs = Readonly<Record<string, Control>>
+export type MidiKnobs = Readonly<Record<string, Control | typeof NO_KNOB>>
 
-export const sameControl = (a: Control, b: Control): boolean =>
+export const sameControl = (
+  a: Control | typeof NO_KNOB | undefined,
+  b: Control
+): boolean =>
+  a !== undefined &&
+  a !== NO_KNOB &&
   a.device === b.device &&
   a.channel === b.channel &&
   a.controller === b.controller
-
-export const controlText = ({ controller }: Control): string =>
-  `CC ${controller}`
 
 /**
 A setting's id. The second of the same effect on a bus is `reverb#2`.
@@ -205,10 +213,13 @@ const withValue = (state: FxState, knob: Knob, value: FxValue): FxState => {
 }
 
 /**
-What is known of a control on a setting: where it last was, 0 to 127, and
-the value it last set.
+What is known of a control: where it last was, 0 to 127, and the setting it
+last moved, by its id, with the value it gave it.
 */
-export type Grip = { readonly at: number; readonly set?: FxValue }
+export type Grip = {
+  readonly at: number
+  readonly on?: { readonly id: string; readonly value: FxValue }
+}
 
 /**
 How near a control has to come to a setting to take it over, in its 127
@@ -231,6 +242,7 @@ export const moveKnob = (
   values: readonly number[],
   before?: Grip
 ): { state: FxState; grip: Grip | undefined; waiting: boolean } => {
+  const id = settingId(start, knob)
   const isSwitch =
     knob.kind === 'param' &&
     knob.param.kind === 'choice' &&
@@ -242,16 +254,17 @@ export const moveKnob = (
     const now = knobValue(state, knob)
     const next = valueAt(knob, value)
     const setting = knobReading(state, knob).position * 127
+    const isHeld = grip?.on?.id === id && grip.on.value === now
     const passed =
       grip !== undefined && (grip.at - setting) * (value - setting) < 0
     waiting = !(
       isSwitch ||
       passed ||
       next === now ||
-      grip?.set === now ||
+      isHeld ||
       Math.abs(value - setting) <= NEAR
     )
-    grip = waiting ? { at: value } : { at: value, set: next }
+    grip = waiting ? { at: value } : { at: value, on: { id, value: next } }
     if (!waiting) {
       state = withValue(state, knob, next)
     }
@@ -285,8 +298,14 @@ export const assign = (
   [id]: control,
 })
 
-export const unassign = (knobs: MidiKnobs, id: string): MidiKnobs =>
-  Object.fromEntries(Object.entries(knobs).filter(([each]) => each !== id))
+/**
+The assignments with no control on the setting `id`, nor one that would start
+on it.
+*/
+export const unassign = (knobs: MidiKnobs, id: string): MidiKnobs => ({
+  ...knobs,
+  [id]: NO_KNOB,
+})
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -296,18 +315,24 @@ const isWhole = (value: unknown, min: number, max: number): value is number =>
 
 /**
 Read the `midiKnobs` setting. Entries that can't be used are left out, each
-with its own problem, and the rest are kept.
+with its own problem, and the rest are kept. A device goes by the name tSoundKit
+gives it now, which for a known one is shorter than it was before 0.34.
 */
 export const readMidiKnobs = (
   value: Readonly<Record<string, unknown>> = {}
 ): { knobs: MidiKnobs; problems: string[] } => {
-  const knobs: Record<string, Control> = {}
+  const knobs: Record<string, Control | typeof NO_KNOB> = {}
   const problems: string[] = []
   for (const [id, entry] of Object.entries(value)) {
     if (settingName(id) === undefined) {
       problems.push(
         `"midiKnobs" names "${id}", which isn't one of tFx's settings, so it was skipped`
       )
+      continue
+    }
+
+    if (entry === NO_KNOB) {
+      knobs[id] = NO_KNOB
       continue
     }
 
@@ -318,16 +343,22 @@ export const readMidiKnobs = (
       !isWhole(controller, 0, 127)
     ) {
       problems.push(
-        `"${id}" in "midiKnobs" must have a device name, a channel from 1 to 16 and a controller from 0 to 127, so it was skipped`
+        `"${id}" in "midiKnobs" must have a device name, a channel from 1 to 16 and a controller from 0 to 127, or be "none", so it was skipped`
       )
       continue
     }
 
-    knobs[id] = { device, channel, controller }
+    knobs[id] = { device: midiDeviceName(device), channel, controller }
   }
 
   return { knobs, problems }
 }
+
+/**
+A control in one string, to look things up by.
+*/
+export const controlKey = ({ device, channel, controller }: Control): string =>
+  `${channel} ${controller} ${device}`
 
 /**
 How often, in ms, the controls' moves are passed on. A knob sends a message
@@ -360,7 +391,7 @@ export class ControlMoves {
   ) {}
 
   add(control: Control, value: number): void {
-    const key = `${control.channel} ${control.controller} ${control.device}`
+    const key = controlKey(control)
     const move = this.moves.get(key) ?? { control, values: [] }
     move.values.push(value)
     this.moves.set(key, move)

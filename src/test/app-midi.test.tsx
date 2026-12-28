@@ -24,9 +24,9 @@ TFx with a MIDI controller the test turns.
 */
 const start = async (
   props: Partial<AppProps> = {},
-  { columns = 90, rows = 30, midi = true } = {}
+  { columns = 90, rows = 30, midi = true, device = 'Pads' } = {}
 ) => {
-  const devices = ['Pads']
+  const devices = [device]
   let listener: MidiInputListener | undefined
   let tell: ((event: AppEvent) => void) | undefined
   const sent: ToEngine[] = []
@@ -89,7 +89,7 @@ const start = async (
     turn(controller: number, value: number) {
       listener?.event?.({
         type: 'control',
-        device: 'Pads',
+        device,
         channel: 0,
         controller,
         value,
@@ -193,7 +193,7 @@ test('Backspace clears a knob, and Esc only stops waiting', async (t) => {
   t.true(await app.shows('Backspace clears CC 7'))
   app.stdin.write(BACKSPACE)
   t.true(await app.shows('CC 7 no longer moves Space return'))
-  t.deepEqual(app.learned, [{}])
+  t.deepEqual(app.learned, [{ 'space.return': 'none' }])
   app.unmount()
 })
 
@@ -277,5 +277,59 @@ test('the help lists the knobs', async (t) => {
   )
   app.stdin.write('?')
   t.true(await app.shows('MIDI knobs: CC 7 Space return'))
+  app.unmount()
+})
+
+const LAUNCHKEY = 'Launchkey MK3 49'
+
+test('a known device’s knobs and faders work before any is learned', async (t) => {
+  const app = await start({}, { device: LAUNCHKEY })
+  t.true(await app.shows('80% Knob 1'))
+  app.turn(21, 10)
+  t.true(await app.shows('Space return is at 80%: turn Knob 1 up'))
+  t.is(app.saved.length, 0)
+  app.turn(21, 102)
+  app.turn(21, 64)
+  t.true(await eventually(() => app.saved.at(-1)?.returns.space === 0.5))
+  // The faders wait for the apps, and take them from the top.
+  app.turn(72, 0)
+  t.true(await app.shows("Fader 2 isn't on a setting"))
+  app.tell({ type: 'join', strip: 'drums', app: 'tdrums' })
+  t.true(await app.shows('1 app'))
+  app.turn(72, 127)
+  t.true(await app.shows('drums to Echo: 100%'))
+  t.deepEqual(app.learned, [])
+  app.unmount()
+})
+
+test('a knob learned wins over the one that starts there', async (t) => {
+  const app = await start({}, { device: LAUNCHKEY })
+  app.stdin.write('l')
+  t.true(await app.shows('Backspace clears Knob 1'))
+  app.turn(25, 102)
+  t.true(await app.shows('Knob 5 moves Space return, not Echo return'))
+  const knob5 = { device: LAUNCHKEY, channel: 1, controller: 25 }
+  t.deepEqual(app.learned, [{ 'space.return': knob5 }])
+  // Cleared, it goes back to where it starts, and Knob 1 doesn't come back.
+  app.stdin.write('l')
+  t.true(await app.shows('Backspace clears Knob 5'))
+  app.stdin.write(BACKSPACE)
+  t.true(await app.shows('no longer moves Space return, and is back on Echo'))
+  t.deepEqual(app.learned.at(-1), { 'space.return': 'none' })
+  app.turn(21, 102)
+  t.true(await app.shows("Knob 1 isn't on a setting"))
+  app.unmount()
+})
+
+test('a starting knob cleared before stays cleared', async (t) => {
+  const app = await start(
+    { midiKnobs: { 'space.return': 'none' } },
+    { device: LAUNCHKEY }
+  )
+  t.false(app.frame().includes('Knob 1'))
+  app.turn(21, 102)
+  app.turn(21, 10)
+  t.true(await app.shows("Knob 1 isn't on a setting"))
+  t.is(app.saved.length, 0)
   app.unmount()
 })

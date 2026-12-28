@@ -151,8 +151,8 @@ const knobValue = (state: FxState, knob: Knob): FxValue => {
 /**
 What a control at `value`, 0 to 127, sets a knob to: its whole travel is the
 setting's own range, on the setting's own curve and in its own steps. A
-choice gets an equal share of the travel for each of its choices, and a send
-or return goes in whole percents.
+choice goes through its choices, spread evenly from end to end, and a send or
+return goes in whole percents.
 */
 export const valueAt = (knob: Knob, value: number): FxValue => {
   const position = clamp01(value / 127)
@@ -222,7 +222,8 @@ control is seldom where the setting is: the setting may have come from a
 look, the keys or the last time tFx ran. Following it at once would make the
 sound jump, so the control does nothing (`waiting`) until it reaches the
 setting or passes it, and from then on moves it, until something else changes
-the setting.
+the setting. A setting with two choices follows at once, so the first press of
+a button turns it on.
 */
 export const moveKnob = (
   start: FxState,
@@ -230,6 +231,10 @@ export const moveKnob = (
   values: readonly number[],
   before?: Grip
 ): { state: FxState; grip: Grip | undefined; waiting: boolean } => {
+  const isSwitch =
+    knob.kind === 'param' &&
+    knob.param.kind === 'choice' &&
+    knob.param.choices.length === 2
   let state = start
   let grip = before
   let waiting = false
@@ -240,6 +245,7 @@ export const moveKnob = (
     const passed =
       grip !== undefined && (grip.at - setting) * (value - setting) < 0
     waiting = !(
+      isSwitch ||
       passed ||
       next === now ||
       grip?.set === now ||

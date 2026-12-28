@@ -203,6 +203,10 @@ test('a button turns an on/off setting on and off', (t) => {
   t.is(value(on), 'on')
   t.is(value(turnThrough(on, id, [127, 0]).state), 'off')
   t.is(value(turnThrough(on, id, [127, 0, 127]).state), 'on')
+  // The first press counts, with the setting off.
+  const { state: off } = turnThrough(on, id, [0])
+  t.is(value(off), 'off')
+  t.is(value(turnThrough(off, id, [127]).state), 'on')
 })
 
 test('a control has one setting, and a setting one control', (t) => {

@@ -95,7 +95,7 @@ From then on that knob moves that setting, wherever the cursor is, and `CC 21` (
 
 A knob's whole travel covers the setting's own range: frequencies and times go evenly in octaves, a choice such as the echo's time steps through its choices, and a button turns an on/off setting such as ping-pong on while you hold it.
 
-**A knob never makes the sound jump.** When a knob isn't where its setting is, because a look, a key or the last session put the setting somewhere else, turning it does nothing until it reaches the setting, and the message line says which way to turn. Then it takes over.
+**A knob never makes the sound jump.** When a knob isn't where its setting is, because a look, a key or the last session put the setting somewhere else, turning it does nothing until it reaches the setting, and the message line says which way to turn. Then it takes over. A setting with only two choices, such as ping-pong, follows at once.
 
 A knob keeps its setting from look to look. In a look without that effect, or while that app isn't sending, it does nothing and tFx says so. Notes, the sustain pedal and the pitch wheel do nothing in tFx. Endless knobs work when the controller sends their position (0 to 127, often called absolute mode), not when it sends only turns.
 

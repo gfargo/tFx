@@ -93,8 +93,8 @@ export type EngineLink = {
 
 /**
 A problem from start-up, with the few words that show when the window is
-narrow, and what it is about where it can come right, as a MIDI device can
-be plugged in.
+narrow. `id` is for one that can clear up later, such as a MIDI device that
+isn't plugged in yet.
 */
 export type StartProblem = {
   text: string

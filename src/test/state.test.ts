@@ -6,10 +6,13 @@ import { temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   busKnobs,
   initialState,
+  isChanged,
   loadState,
   loadStateFile,
   lookAt,
+  lookText,
   parseState,
+  rememberStrip,
   saveState,
   serializeState,
   stepLook,
@@ -91,7 +94,7 @@ test('a file tFx can’t read is copied aside, and the problem says so', (t) => 
   t.deepEqual(broken.state, initialState())
   t.regex(
     broken.problem!,
-    /^Couldn't read the sound; the old file is kept aside as state\.broken-\d{8}-\d{6}\.json, and tFx started fresh\. .*state\.json: .*Started from the Dub look\.$/v
+    /^Couldn't read the sound; the old file is kept aside as state\.broken-\d{8}-\d{6}\.json, and tFx started fresh\. .*state\.json: .*Started from the Dry look\.$/v
   )
   t.regex(
     broken.short!,
@@ -118,4 +121,30 @@ test('a mute, or a knob already at its end, isn’t an edit (#11)', (t) => {
   const full = { ...start, returns: { ...start.returns, space: 1 } }
   t.is(turnKnob(full, returnKnob!, 5), full)
   t.is(withStrip(start, 'drums', {}), start)
+})
+
+test('tFx opens on a look that sends nothing, and says how to hear one', (t) => {
+  const state = initialState()
+  t.is(state.look, 'Dry')
+  const strip = stripOf(state, 'tdrums')
+  t.is(strip.sendA, 0)
+  t.is(strip.sendB, 0)
+  t.deepEqual(state.master.slots, [])
+  t.regex(lookText(state), /^no effects yet: 2–7 pick a look/v)
+  t.is(lookText(initialState('Dub')), 'dark echoes that bounce and drift')
+  const raised = withStrip(state, 'tdrums', { sendA: 0.2 })
+  t.is(lookText(raised), 'no effects')
+})
+
+test('an app joining changes nothing worth saving; a send, look or tempo does', (t) => {
+  const start = initialState('Dub')
+  const joined = rememberStrip(start, 'tbass')
+  t.false(isChanged(joined, start))
+  t.true(isChanged(withStrip(joined, 'tbass', { sendA: 0.9 }), start))
+  t.true(isChanged(withStrip(joined, 'tbass', { muted: true }), start))
+  t.true(isChanged(stepLook(joined, 1), start))
+  t.true(isChanged({ ...joined, tempo: start.tempo + 5 }, start))
+  t.false(
+    isChanged({ ...joined, tempo: start.tempo + 5 }, start, { tempo: false })
+  )
 })

@@ -43,8 +43,8 @@ import type {
 } from '../engine/engine.js'
 import {
   clampTempo,
-  findLook,
   type FxState,
+  lookText,
   rememberStrip,
   stripOf,
 } from '../engine/state.js'
@@ -330,7 +330,6 @@ const rackView = ({
   // Name, gaps, percentages and the lag column take about 42 columns; the
   // three bars share the rest.
   const bar = Math.max(4, Math.min(16, Math.floor((width - 44) / 3)))
-  const look = findLook(rack.state.look)
   const strips = new Map(snapshot.strips.map((each) => [each.name, each]))
   const appRows = rows.filter(
     (each): each is Extract<Row, { kind: 'strip' }> => each.kind === 'strip'
@@ -352,7 +351,6 @@ const rackView = ({
     selected,
     knob,
     bar,
-    look,
     strips,
     layout,
     appRows,
@@ -839,7 +837,6 @@ export default function App({
     selected,
     knob,
     bar,
-    look,
     strips,
     layout,
     appRows,
@@ -930,7 +927,7 @@ export default function App({
       {layout.description ? (
         message === undefined ? (
           <Text dimColor wrap="truncate-end">
-            {look?.description ?? ''}
+            {lookText(rack.state)}
           </Text>
         ) : (
           <MessageLine message={message} width={width - 2} />

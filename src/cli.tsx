@@ -32,11 +32,14 @@ import { answers, socketPathProblem } from './engine/hub.js'
 import {
   clampTempo,
   findLook,
+  FIRST_LOOK,
   type FxState,
   fromLook,
   initialState,
+  isChanged,
   loadStateFile,
   serializeState,
+  SHOW_LOOK,
   statePath,
   stripOf,
 } from './engine/state.js'
@@ -184,10 +187,17 @@ const stateFile = statePath()
 const startState = (): {
   state: FxState
   keep?: boolean
+  /**
+  Whether it's the look tFx starts on by itself, with none saved or asked for.
+  */
+  unpicked: boolean
   problem?: string
   short?: string
 } => {
-  const loaded = loadStateFile(stateFile, initialState())
+  const first =
+    cli.flags.demo || cli.input[0] === 'render' ? SHOW_LOOK : FIRST_LOOK
+  const unpicked = look === undefined && !fs.existsSync(stateFile)
+  const loaded = loadStateFile(stateFile, initialState(first))
   let { state } = loaded
   if (look !== undefined) {
     state = fromLook(look, state)
@@ -198,10 +208,11 @@ const startState = (): {
   }
 
   return loaded.problem === undefined
-    ? { state, keep: loaded.keep }
+    ? { state, keep: loaded.keep, unpicked }
     : {
         state,
         keep: loaded.keep,
+        unpicked,
         problem: loaded.problem,
         ...(loaded.short !== undefined && { short: loaded.short }),
       }
@@ -388,6 +399,7 @@ const hubCommand = async () => {
   const {
     state: initial,
     keep: keepFile,
+    unpicked,
     problem: stateProblem,
     short: stateShort,
   } = startState()
@@ -439,10 +451,14 @@ const hubCommand = async () => {
 
   const board = new MessageBoard()
   let latest = initial
+  // A look nobody picked isn't saved, or a first demo's would open the next
+  // jam, and a first jam's would silence the demo.
+  let worthSaving = !unpicked
   const saver = new Autosaver({
     file: stateFile,
     // A file that couldn't be read or copied aside is left alone.
-    content: () => (keepFile ? undefined : serializeState(latest)),
+    content: () =>
+      keepFile === true || !worthSaving ? undefined : serializeState(latest),
     saved: stateProblem === undefined ? serializeState(initial) : undefined,
     ...saveProblems(board, {
       text: (error) => `Couldn't save to ${stateFile}: ${error.message}`,
@@ -452,6 +468,7 @@ const hubCommand = async () => {
 
   const onState = (state: FxState) => {
     latest = state
+    worthSaving ||= isChanged(state, initial, { tempo: !sync })
     saver.change()
   }
 

@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { isDeepStrictEqual } from 'node:util'
 import process from 'node:process'
 import { loadSavedFile } from '@gfargo/tsoundkit/autosave'
 import {
@@ -99,8 +100,28 @@ export const fromLook = (look: Look, previous?: FxState): FxState => ({
   tempo: previous?.tempo ?? DEFAULT_TEMPO,
 })
 
-export const initialState = (lookName = 'Dub'): FxState =>
+/**
+The look tFx opens on until another is picked: it leaves the sound alone.
+*/
+export const FIRST_LOOK = 'Dry'
+
+/**
+The one for the demo band and for rendering a file, which are there to hear
+the effects.
+*/
+export const SHOW_LOOK = 'Dub'
+
+export const initialState = (lookName = FIRST_LOOK): FxState =>
   fromLook(findLook(lookName) ?? LOOKS[0]!)
+
+/**
+What the line under the looks says of this one. On an untouched Dry it says
+how to hear something.
+*/
+export const lookText = ({ look, edited }: FxState): string =>
+  look === FIRST_LOOK && !edited
+    ? `no effects yet: 2–${LOOKS.length} pick a look, or turn up a send`
+    : (findLook(look)?.description ?? '')
 
 /**
 Step to the next or previous look, round and round.
@@ -162,6 +183,27 @@ export const rememberStrip = (state: FxState, name: string): FxState =>
   Object.hasOwn(state.strips, name)
     ? state
     : { ...state, strips: { ...state.strips, [name]: stripOf(state, name) } }
+
+/**
+Whether anything was changed since `start`. Apps that only joined don't
+count, nor does the tempo with `tempo` false, as when the shared beat sets it.
+*/
+export const isChanged = (
+  state: FxState,
+  start: FxState,
+  { tempo = true }: { tempo?: boolean } = {}
+): boolean => {
+  const joined = Object.keys(state.strips)
+  let expected = start
+  for (const name of joined) {
+    expected = rememberStrip(expected, name)
+  }
+
+  return !isDeepStrictEqual(
+    { ...state, tempo: tempo ? state.tempo : start.tempo },
+    expected
+  )
+}
 
 // The knobs a bus row shows: which slot and setting each turns.
 

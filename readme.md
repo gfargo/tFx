@@ -135,7 +135,7 @@ A look key or `R` switches at once, even with your changes on the look you leave
 
 ![The output of tfx looks](media/tfx-looks.svg)
 
-tFx starts on the look you left it on, with your changes. `--look wash` starts on another.
+The first time, tFx opens on Dry, so joining a jam changes nothing until you pick a look or turn up a send. After that it starts on the look you left it on, with your changes. `--look wash` starts on another. `tfx --demo` and `tfx render` start on Dub until you've changed something, as they're there to hear the effects.
 
 ## How it works
 
@@ -159,7 +159,7 @@ The band joins the shared beat like any other app (see `--sync`) and follows the
 ## Rendering files
 
 ```bash
-tfx render loop.wav                    # writes loop-dub.wav, or whichever look you left on
+tfx render loop.wav                    # through the look you left on, or Dub: writes loop-dub.wav
 tfx render loop.wav --look dub         # through Dub
 tfx render loop.wav wet.wav --tempo 90 # name the file, and set the tempo the echo follows
 ```
@@ -250,7 +250,7 @@ A tempo change in any app reaches tFx, and `-` `=` in tFx change it for everyone
 
 tFx picks dark or light colors from the terminal's background as it starts; set `theme` in `settings.json` to choose. Set `NO_COLOR` to draw without colors. The cursor is then underlined.
 
-If `state.json` can't be read, or a newer tFx wrote it, tFx keeps a copy next to it, named like `state.broken-20261219-120000.json`, starts from the Dub look and says so on the message line. A file from a newer tFx is left as it is, and tFx doesn't save over it.
+If `state.json` can't be read, or a newer tFx wrote it, tFx keeps a copy next to it, named like `state.broken-20261219-120000.json`, starts from the Dry look and says so on the message line. A file from a newer tFx is left as it is, and tFx doesn't save over it.
 
 ## Sound
 

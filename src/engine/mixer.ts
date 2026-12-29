@@ -29,9 +29,19 @@ late block doesn't make the next late too.
 const PAD_SECONDS = 0.004
 
 /**
-How long the wait has to be longer than needed before it shrinks.
+How long the wait has to be longer than needed before it shrinks while the
+app plays, when it moves the sound, and while it's silent, when nothing is
+heard of it. An app that starts up, or is held up for a moment, leaves a wait
+far longer than it needs.
 */
 const SHRINK_AFTER_SECONDS = 20
+const SHRINK_SILENT_AFTER_SECONDS = 3
+
+/**
+Spare time left in front of every block when the wait shrinks, so that it
+doesn't soon have to grow again: neither this nor less can be heard.
+*/
+const SPARE_SECONDS = 0.02
 
 /**
 Blocks more than this far from where they belong are dropped: an app whose
@@ -63,8 +73,10 @@ const SEAM_SECONDS = 0.003
 
 /**
 The least the wait shrinks by, since each time it does the sound is moved.
+While the app plays that has to be worth hearing.
 */
-const LEAST_SHRINK_SECONDS = 0.005
+const LEAST_SHRINK_SECONDS = 0.02
+const LEAST_SILENT_SHRINK_SECONDS = 0.005
 
 const METER_FALL = 0.94
 
@@ -114,15 +126,19 @@ export class AppInput {
   private headroomLow = Infinity
   private headroomSince = 0
   /**
+  The end of the last sound that wasn't silence.
+  */
+  private soundUntil = -1
+  /**
   The last frame played, which dies away when the sound runs dry.
   */
   private lastLeft = 0
   private lastRight = 0
   private readonly pad = Math.round(PAD_SECONDS * SAMPLE_RATE)
+  private readonly spare = Math.round(SPARE_SECONDS * SAMPLE_RATE)
   private readonly maxDelay = Math.round(MAX_DELAY_SECONDS * SAMPLE_RATE)
   private readonly follow = Math.round(FOLLOW_SECONDS * SAMPLE_RATE)
   private readonly seam = Math.round(SEAM_SECONDS * SAMPLE_RATE)
-  private readonly leastShrink = Math.round(LEAST_SHRINK_SECONDS * SAMPLE_RATE)
   private readonly dieAway = Math.exp(-5 / this.seam)
 
   /**
@@ -164,6 +180,13 @@ export class AppInput {
         this.delayFrames - headroom + this.pad
       )
       start = at + this.delayFrames
+      // What is needed is measured anew, without the blocks from before.
+      this.headroomLow = Infinity
+      this.headroomSince = next
+    }
+
+    if (audio.some((sample) => Math.abs(sample) >= SILENT_PEAK)) {
+      this.soundUntil = start + frames
     }
 
     this.shrink(start - next, next)
@@ -241,19 +264,19 @@ export class AppInput {
 
   /**
   Bring the wait down when every block for a while has come with time to
-  spare.
+  spare: sooner while the app is silent, as nobody hears the sound move.
   */
   private shrink(headroom: number, now: number): void {
     this.headroomLow = Math.min(this.headroomLow, headroom)
-    if (now - this.headroomSince < SHRINK_AFTER_SECONDS * SAMPLE_RATE) {
+    const isSilent = this.soundUntil <= now
+    const after = isSilent ? SHRINK_SILENT_AFTER_SECONDS : SHRINK_AFTER_SECONDS
+    if (now - this.headroomSince < after * SAMPLE_RATE) {
       return
     }
 
-    const less = Math.min(
-      this.delayFrames,
-      Math.floor((this.headroomLow - this.pad * 2) / 2)
-    )
-    if (less >= this.leastShrink) {
+    const less = Math.min(this.delayFrames, this.headroomLow - this.spare)
+    const least = isSilent ? LEAST_SILENT_SHRINK_SECONDS : LEAST_SHRINK_SECONDS
+    if (less >= least * SAMPLE_RATE) {
       this.delayFrames -= less
       this.moving = true
     }

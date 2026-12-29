@@ -50,7 +50,7 @@ The cursor stays on its row as apps join and leave, so `←` `→` never turn an
 
 ![The Master bus picked in the Wash look, with its compressor knobs (threshold, ratio, attack and release) under the buses](media/tfx-echo.svg)
 
-The LAG column is empty while the effects play right on the dry sound, and says how many milliseconds behind they run (`+14 ms`) when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, and marks it `late` for a few seconds when a block misses.
+The LAG column is empty while the effects play right on the dry sound, and says how many milliseconds behind they run (`+14 ms`) when an app's sound arrives late. tFx waits a little longer for an app that's often late, so its echoes stay together, shortens the wait again once the app keeps up (within seconds while it's silent), and marks it `late` for a few seconds when a block misses.
 
 | Keys                           | What they do                                                      |
 | ------------------------------ | ----------------------------------------------------------------- |

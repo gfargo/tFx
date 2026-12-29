@@ -138,6 +138,35 @@ test('the wait shrinks once blocks come early for long enough', (t) => {
   t.true(input.delayFrames < waited)
 })
 
+/**
+Start an app with one block far too late, then send blocks of `value` on time
+for `seconds`, and return how long the wait is at the end.
+*/
+const waitAfter = (seconds: number, value: number) => {
+  const input = new AppInput()
+  input.place(block(220, value), 0, 11_000)
+  const most = input.delaySeconds
+  let next = 11_000
+  for (; next < 11_000 + seconds * SAMPLE_RATE; next += 220) {
+    input.place(block(220, value), next, next)
+    input.take(new Float32Array(220 * CHANNELS), next, 220)
+  }
+
+  return { most, wait: input.delaySeconds }
+}
+
+test('a silent app that started late soon gets a short wait', (t) => {
+  const { most, wait } = waitAfter(7, 0)
+  t.is(most, MAX_DELAY_SECONDS)
+  t.true(wait <= 0.03, `${wait} s`)
+})
+
+test('while an app plays, a long wait comes down once, and later', (t) => {
+  t.is(waitAfter(7, 0.5).wait, MAX_DELAY_SECONDS)
+  const { wait } = waitAfter(45, 0.5)
+  t.true(wait <= 0.04, `${wait} s`)
+})
+
 test('a late block makes the wait grow, up to its limit', (t) => {
   const input = new AppInput()
   input.place(block(64), 100, 400)

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.2](https://github.com/gfargo/tFx/compare/v0.10.1...v0.10.2) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* update tSoundKit to 0.39.0 ([#54](https://github.com/gfargo/tFx/issues/54)) ([cab8235](https://github.com/gfargo/tFx/commit/cab8235451dbccdcd1c8de9b1bddab2163397c8f))
+
 ## [0.10.1](https://github.com/gfargo/tFx/compare/v0.10.0...v0.10.1) (2026-12-29)
 
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.11.0](https://github.com/gfargo/tFx/compare/v0.10.2...v0.11.0) (2026-12-29)
+
+
+### 🌟 New Features
+
+* open on the Dry look the first time ([#56](https://github.com/gfargo/tFx/issues/56)) ([948ba26](https://github.com/gfargo/tFx/commit/948ba2615207912dcd0096b3d663b7bcae839bee))
+
 ## [0.10.2](https://github.com/gfargo/tFx/compare/v0.10.1...v0.10.2) (2026-12-29)
 
 

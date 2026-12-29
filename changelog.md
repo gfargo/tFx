@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.10.1](https://github.com/gfargo/tFx/compare/v0.10.0...v0.10.1) (2026-12-29)
+
+
+### 🐞 Bug Fixes
+
+* bring the wait for an app back down once it keeps up ([#52](https://github.com/gfargo/tFx/issues/52)) ([f751128](https://github.com/gfargo/tFx/commit/f751128c5e07774726fa4608a3cfeded7b1d2b4d))
+
 ## [0.10.0](https://github.com/gfargo/tFx/compare/v0.9.0...v0.10.0) (2026-12-28)
 
 

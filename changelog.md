@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.12.0](https://github.com/gfargo/tFx/compare/v0.11.0...v0.12.0) (2026-12-30)
+
+
+### 🌟 New Features
+
+* show a knob's name and value on a Launchkey's screen ([#58](https://github.com/gfargo/tFx/issues/58)) ([e74b3f9](https://github.com/gfargo/tFx/commit/e74b3f9483db26e3cbc9778f7eadc59e0827c8e3))
+
 ## [0.11.0](https://github.com/gfargo/tFx/compare/v0.10.2...v0.11.0) (2026-12-29)
 
 

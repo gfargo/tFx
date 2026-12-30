@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.12.1](https://github.com/gfargo/tFx/compare/v0.12.0...v0.12.1) (2026-12-30)
+
+
+### 🐞 Bug Fixes
+
+* update tSoundKit to 0.43.0 ([#63](https://github.com/gfargo/tFx/issues/63)) ([79f1f1c](https://github.com/gfargo/tFx/commit/79f1f1c82ecb846ee39023d6f98500ec2e0719f7))
+
+
+### 📝 Documentation
+
+* link the MIDI guide, and correct what the readme says about MIDI ([#61](https://github.com/gfargo/tFx/issues/61)) ([504cc84](https://github.com/gfargo/tFx/commit/504cc84a42ef197287f5b9f9e7a3a740c7fffe5e))
+
 ## [0.12.0](https://github.com/gfargo/tFx/compare/v0.11.0...v0.12.0) (2026-12-30)
 
 

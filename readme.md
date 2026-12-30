@@ -98,6 +98,8 @@ On a controller tFx knows, the knobs and faders work right away, by their place 
 | Knobs 5–8      | Echo: return, delay time, feedback and tone                                 |
 | Faders 1, 2, … | The apps' sends, from the top of the Rack: the first to Space, then to Echo |
 
+On a Launchkey MK3 the screen shows a knob's setting and where it is as you turn it, whichever app of a jam you're playing.
+
 Those are the Launchkey (Mini too), FLkey, Launch Control XL (not the 3), MPK mini MK3 and Plus, MPD218, LPD8 (the first), MiniLab 3, BeatStep (not the Pro), KeyStep, Komplete Kontrol and Roland A-49, with their factory settings. Only a Launchkey MK3 49 has been tried; the rest follow their makers' documents and other programs' scripts.
 
 Any other controller you teach yourself, and on any controller you can choose your own:

@@ -88,6 +88,8 @@ Only one tFx runs at a time: a second one says `tFx is already running in anothe
 
 ## MIDI knobs
 
+The [MIDI guide](https://music.griffen.codes/docs/tfx/midi) has every control in tables, and [what a Launchkey MK3 does](https://music.griffen.codes/docs/midi/launchkey-mk3). To get your controller's pads and knobs supported, [request it](https://music.griffen.codes/midi#request).
+
 Plug in a MIDI controller, before or after you start tFx, and its knobs and sliders can move tFx's settings. The header names it (`midi: nanoKONTROL2`).
 
 On a controller tFx knows, the knobs and faders work right away, by their place from the left:

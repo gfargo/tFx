@@ -23,6 +23,7 @@ import {
 import { renderApp } from '@gfargo/tsoundkit/start'
 import { endProcess, runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
+import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
 import meow from 'meow'
 import React from 'react'
@@ -535,6 +536,15 @@ const hubCommand = async () => {
     await engine.close()
     throw error
   }
+
+  // Looked up in the background, once a day, and quiet when there's nothing new.
+  void remindOfUpdate({
+    app: 'tFx',
+    from: import.meta.url,
+    say(text) {
+      board.notice(text)
+    },
+  })
 
   await runUntilExit(app, async () => {
     // An open MIDI device keeps the process alive.

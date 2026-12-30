@@ -38,6 +38,8 @@ tfx
 
 For the best sound, install [SoX](https://sourceforge.net/projects/sox/) (`brew install sox`, `apt install sox` or `winget install sox`). See [Sound](#sound).
 
+When a newer version is out, tFx says so once a day and prints the command that updates it when you quit. It never updates by itself. `TSOUNDKIT_UPDATES=off` turns this off, and `npx @gfargo/tmusic update off` does it for good, in every app.
+
 ## The Rack
 
 tFx opens on the Rack. The top table has a row for each app sending to it: how loud it comes in, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. A bus the cursor is on shows its knobs underneath. When more apps send than the window has rows for, the list scrolls with the cursor and the heading says how many more there are (`+3 more`).
@@ -95,6 +97,8 @@ On a controller tFx knows, the knobs and faders work right away, by their place 
 | Knobs 1–4      | Space: return, reverb size, decay and tone                                  |
 | Knobs 5–8      | Echo: return, delay time, feedback and tone                                 |
 | Faders 1, 2, … | The apps' sends, from the top of the Rack: the first to Space, then to Echo |
+
+On a Launchkey MK3 the screen shows a knob's setting and where it is as you turn it, whichever app of a jam you're playing.
 
 Those are the Launchkey (Mini too), FLkey, Launch Control XL (not the 3), MPK mini MK3 and Plus, MPD218, LPD8 (the first), MiniLab 3, BeatStep (not the Pro), KeyStep, Komplete Kontrol and Roland A-49, with their factory settings. Only a Launchkey MK3 49 has been tried; the rest follow their makers' documents and other programs' scripts.
 

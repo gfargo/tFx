@@ -68,7 +68,7 @@ export const learnPrompt = (
 What tFx needs of the MIDI devices.
 */
 export type Controllers = Pick<MidiInput, 'listen' | 'devices'> &
-  Partial<Pick<MidiInput, 'listensTo'>>
+  Partial<Pick<MidiInput, 'listensTo' | 'show' | 'turned'>>
 
 type MidiKnobsOptions = {
   readonly midi: Controllers | undefined
@@ -178,6 +178,7 @@ export const useMidiKnobs = ({
     }
 
     const { text } = knobReading(moved.state, knob)
+    midi?.turned?.(control.device, name, moved.waiting ? `at ${text}` : text)
     if (moved.waiting) {
       const way = wayToTurn(state, knob, last)
       board.notice(
@@ -226,6 +227,8 @@ export const useMidiKnobs = ({
       return
     }
 
+    // Its name on a controller's screen, which then has the knobs' too.
+    midi.show?.({ screen: ['tFx', ''] })
     const moves = new ControlMoves((batch) => {
       hearControls(batch)
     })

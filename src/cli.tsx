@@ -108,8 +108,8 @@ ${settingsHelpText({
     it moves that setting from then on, once it reaches where the setting
     is. L then Backspace clears it. They are kept as "midiKnobs" in the
     settings file. On a controller tFx knows, such as a Launchkey or an MPK
-    mini, the first eight knobs start on Space and Echo and the faders on
-    the apps' sends. Notes, the pedal and the pitch wheel do nothing.
+    mini, the first eight knobs start on Space and Echo. The faders are the
+    apps' own volumes, which show here as they move. Notes, the pedal and the pitch wheel do nothing.
 
   Colors
     tFx picks dark or light colors from the terminal's background; set

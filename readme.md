@@ -42,11 +42,13 @@ When a newer version is out, tFx says so once a day and prints the command that 
 
 ## The Rack
 
-tFx opens on the Rack. The top table has a row for each app sending to it: how loud it comes in, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. A bus the cursor is on shows its knobs underneath. When more apps send than the window has rows for, the list scrolls with the cursor and the heading says how many more there are (`+3 more`).
+tFx opens on the Rack. The top table has a row for each app sending to it: how loud it is now and its volume, how much it sends to Space and to Echo, and how far behind the dry sound the effects play. Under it are the three buses, Space, Echo and Master, with their levels and the effects in each. A bus the cursor is on shows its knobs underneath. When more apps send than the window has rows for, the list scrolls with the cursor and the heading says how many more there are (`+3 more`).
 
-![The Rack with three apps sending in the Dub look: Tab has moved the highlight to the keys' Space send, set to 27%, and each app's LAG shown as late](media/tfx-rack.svg)
+![The Rack with three apps sending in the Dub look, with the keys' volume turned down to 88%](media/tfx-rack.svg)
 
-`↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its two sends, right in its row: `Tab` moves the highlight between its Space and Echo percentages. For Space and Echo, they're the return level and then every setting of the effects on the bus, the main ones first, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix. A bus shows four knobs at a time; `Tab` goes on to the next page (`1/2` beside the bus's name) and round to the first again.
+`↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its volume and its two sends, right in its row: `Tab` moves the highlight between the LEVEL, SPACE and ECHO percentages. For Space and Echo, they're the return level and then every setting of the effects on the bus, the main ones first, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix. A bus shows four knobs at a time; `Tab` goes on to the next page (`1/2` beside the bus's name) and round to the first again.
+
+**An app's volume is the app's own.** It turns down the sound the app plays, not only its effects, and it's the same volume a controller's fader moves: turn either and both show it. `M` silences the whole app, which says `muted in tFx` in its header until you press `M` again or quit tFx. When tFx quits, an app it turned all the way down goes back to the volume it had. Update the app along with tFx for this. An older one shows no percentage under LEVEL, and `M` then mutes only its sends, so you still hear it dry.
 
 The cursor stays on its row as apps join and leave, so `←` `→` never turn another app's send by surprise. The Master row says `clip` for a moment when the mix hits the limiter.
 
@@ -60,11 +62,11 @@ The LAG column is empty while the effects play right on the dry sound, and says 
 | `Tab` `Shift+Tab`              | Pick the next / previous knob                                     |
 | `←` `→` or `[` `]`             | Turn the knob down / up                                           |
 | `Shift+←` `Shift+→` or `{` `}` | Turn it further                                                   |
-| `M`                            | Mute an app's sends / bypass a bus                                |
+| `M`                            | Mute an app / bypass a bus                                        |
 | `L`                            | Learn: put a MIDI knob on the setting ([MIDI knobs](#midi-knobs)) |
 | `,` `.`                        | Previous / next look                                              |
 | `1`–`7`                        | Jump to a look                                                    |
-| `R`                            | Put the look back as it was (muted apps stay muted)               |
+| `R`                            | Put the look back as it was (volumes and mutes stay)              |
 | `Ctrl+Y`                       | Bring back the changed look a key replaced                        |
 | `-` `=` (`Shift`: ±5) / `0`    | Tempo down, up / tap the tempo                                    |
 | `Esc`                          | Silence the echoes and reverb tails, or close help                |
@@ -94,11 +96,13 @@ Plug in a MIDI controller, before or after you start tFx, and its knobs and slid
 
 On a controller tFx knows, the knobs and faders work right away, by their place from the left:
 
-| Control        | Moves                                                                       |
-| -------------- | --------------------------------------------------------------------------- |
-| Knobs 1–4      | Space: return, reverb size, decay and tone                                  |
-| Knobs 5–8      | Echo: return, delay time, feedback and tone                                 |
-| Faders 1, 2, … | The apps' sends, from the top of the Rack: the first to Space, then to Echo |
+| Control        | Moves                                                                      |
+| -------------- | -------------------------------------------------------------------------- |
+| Knobs 1–4      | Space: return, reverb size, decay and tone                                 |
+| Knobs 5–8      | Echo: return, delay time, feedback and tone                                |
+| Faders 1, 2, … | Each app's volume, one fader to an app. The app hears it, and tFx shows it |
+
+With `tfx --demo` the faders are the volumes of its three parts. When every app here is too old to share its volume, the faders move their sends instead: the first app's to Space, then to Echo, and so on.
 
 On a Launchkey MK3 the screen shows a knob's setting and where it is as you turn it, whichever app of a jam you're playing.
 
@@ -106,7 +110,7 @@ Those are the Launchkey (Mini too), FLkey, Launch Control XL (not the 3), MPK mi
 
 Any other controller you teach yourself, and on any controller you can choose your own:
 
-1. Pick a setting with `↑` `↓` and `Tab`: an app's send, a return level or any setting of an effect.
+1. Pick a setting with `↑` `↓` and `Tab`: an app's volume or send, a return level or any setting of an effect.
 2. Press `L`, then move a knob or slider.
 
 From then on that knob moves that setting, wherever the cursor is, and `Knob 1`, or `CC 21` (the number it sends) on a controller tFx doesn't know, shows beside it under its bus. The help lists every knob on a setting. A knob moves one setting and a setting has one knob, so putting a knob somewhere else takes it off the first. Your choices win over what a knob starts on. To clear one, pick its setting and press `L`, then `Backspace`; the setting then stays without a knob, also after a restart. `Esc` or `L` again leaves things as they are.
@@ -123,7 +127,7 @@ MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a nat
 
 ## Looks
 
-A look sets Space, Echo and Master and every app's sends in one go. Changing a send or a bus marks the look with a star (`Dub*`) in the LOOK line, and `R` puts the look back. A mute isn't a change to the look: `R` leaves muted apps muted, so a mute you set stays until you press `M` again, and a knob already at its end changes nothing. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
+A look sets Space, Echo and Master and every app's sends in one go. Changing a send or a bus marks the look with a star (`Dub*`) in the LOOK line, and `R` puts the look back. A volume or a mute isn't a change to the look: `R` leaves both, so a mute you set stays from look to look, until you press `M` again or tFx or the app quits, and a knob already at its end changes nothing. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
 
 A look key or `R` switches at once, even with your changes on the look you leave. The message line says what it replaced (`Wash replaced your changed Dub; Ctrl+Y brings it back`), and `Ctrl+Y` brings your changed look back.
 
@@ -274,7 +278,7 @@ tfx --stream "pacat --raw --format=s16le --rate={rate} --channels={channels}"
 ## Roadmap
 
 - **Through mode**, one key away: an app sends all its sound to tFx and tFx plays it, for effects on the dry sound itself. It's offered to apps played from a pattern, and to apps played by hand only where it adds 25 ms or less
-- **More views**: a mixer with a fader for every app, and a chain editor to add, remove and reorder the effects on each bus
+- **More views**: a chain editor to add, remove and reorder the effects on each bus
 
 ## Development
 

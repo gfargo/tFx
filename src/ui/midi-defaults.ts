@@ -4,6 +4,7 @@ import {
   type MidiGroup,
   midiProfile,
 } from '@gfargo/tsoundkit/midi-input'
+import { type FxState, stripOf } from '../engine/state.js'
 import {
   type Control,
   type MidiKnobs,
@@ -92,22 +93,49 @@ export const controlText = (control: Control): string => {
 }
 
 /**
-The setting a knob or fader starts on. The faders go through the Rack's apps
-from the top, two to an app: its send to Space, then to Echo.
+What the faders start on, by the settings' ids from the left. An app that
+shares its volume takes a fader for it by itself, so with one of those here
+they are left to the apps: one fader shouldn't move two things. The demo
+band's parts can't hear a controller, so tFx moves their volumes. Apps too old
+for that get their sends, two faders to an app.
+*/
+export const faderSettings = (
+  apps: ReadonlyArray<{ name: string; app: string }>,
+  state: FxState
+): string[] => {
+  const shared = apps.filter(
+    ({ name }) => stripOf(state, name).volume !== undefined
+  )
+  if (shared.length === 0) {
+    return apps.flatMap(({ name }) => [
+      `send.${name}.space`,
+      `send.${name}.echo`,
+    ])
+  }
+
+  return shared.every(({ app }) => app === 'demo')
+    ? shared.map(({ name }) => `level.${name}`)
+    : []
+}
+
+/**
+The setting a knob or fader starts on.
 */
 const startsOn = (
   { kind, number = 0 }: MidiControl,
-  apps: readonly string[]
-): string | undefined => {
-  if (kind === 'knob') {
-    return KNOB_SETTINGS[number - 1]
-  }
+  faders: readonly string[]
+): string | undefined =>
+  kind === 'knob'
+    ? KNOB_SETTINGS[number - 1]
+    : kind === 'fader'
+      ? faders[number - 1]
+      : undefined
 
-  const app = kind === 'fader' ? apps[Math.ceil(number / 2) - 1] : undefined
-  return app === undefined
-    ? undefined
-    : `send.${app}.${number % 2 === 1 ? 'space' : 'echo'}`
-}
+/**
+Whether a control is a fader of a device that is known.
+*/
+export const isFader = (control: Control): boolean =>
+  partOf(control)?.kind === 'fader'
 
 /**
 The setting a control moves now: the one it was put on, else the one it starts
@@ -117,7 +145,7 @@ one it starts on, and a setting given a control, or cleared, takes no other.
 export const settingOf = (
   knobs: MidiKnobs,
   control: Control,
-  apps: readonly string[]
+  faders: readonly string[]
 ): string | undefined => {
   const own = Object.keys(knobs).find((id) => sameControl(knobs[id], control))
   if (own !== undefined) {
@@ -125,7 +153,7 @@ export const settingOf = (
   }
 
   const part = partOf(control)
-  const id = part && startsOn(part, apps)
+  const id = part && startsOn(part, faders)
   // One put on a setting while the device sent on another channel is still
   // that knob, so it doesn't start on a second.
   const isTaken = Object.values(knobs).some(
@@ -148,10 +176,10 @@ export const knobsNow = (
   knobs: MidiKnobs,
   devices: readonly string[],
   {
-    apps,
+    faders,
     listensTo,
   }: {
-    readonly apps: readonly string[]
+    readonly faders: readonly string[]
     readonly listensTo?: readonly MidiGroup[] | undefined
   }
 ): Record<string, Control> => {
@@ -173,7 +201,7 @@ export const knobsNow = (
 
       for (const controller of controllers) {
         const control = { device, channel: channel + 1, controller }
-        const id = settingOf(knobs, control, apps)
+        const id = settingOf(knobs, control, faders)
         if (id !== undefined) {
           now[id] ??= control
         }

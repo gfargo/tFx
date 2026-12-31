@@ -1,3 +1,4 @@
+import { LevelFilter, OutputLevel } from '@gfargo/tsoundkit/output-level'
 import { DEFAULT_PATCH, type Patch } from '@gfargo/tsoundkit/patches'
 import type { Renderer } from '@gfargo/tsoundkit/stream'
 import { joinSync, syncMessages, type SyncLink } from '@gfargo/tsoundkit/sync'
@@ -158,6 +159,21 @@ export class DemoBand implements Renderer {
   */
   heardAt: ((frame: number) => number) | undefined
   readonly sinks: Map<DemoPart, FxSink> | undefined
+  /**
+  Each part's volume, which tFx can turn, as with an app.
+  */
+  readonly levels = {
+    drums: new OutputLevel(),
+    bass: new OutputLevel(),
+    keys: new OutputLevel(),
+  } satisfies Record<DemoPart, OutputLevel>
+
+  private readonly filters = {
+    drums: new LevelFilter(this.levels.drums, SAMPLE_RATE, CHANNELS),
+    bass: new LevelFilter(this.levels.bass, SAMPLE_RATE, CHANNELS),
+    keys: new LevelFilter(this.levels.keys, SAMPLE_RATE, CHANNELS),
+  }
+
   private readonly drums = new Drums()
   private readonly bass = new PolySynth(SAMPLE_RATE, BASS, { voices: 1 })
   private readonly keys = new PolySynth(SAMPLE_RATE, KEYS, { voices: 6 })
@@ -189,6 +205,7 @@ export class DemoBand implements Renderer {
             new FxSink({
               app: 'demo',
               name,
+              level: this.levels[name],
               sampleRate: SAMPLE_RATE,
               ...(address !== undefined && { address }),
             }),
@@ -258,6 +275,7 @@ export class DemoBand implements Renderer {
       ['bass', bass],
       ['keys', keys],
     ] as const) {
+      this.filters[name].process(part.subarray(0, length))
       if (time !== undefined) {
         this.sinks?.get(name)?.send(time, part.slice(0, length))
       }

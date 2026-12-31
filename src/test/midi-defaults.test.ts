@@ -1,12 +1,21 @@
 import { readMidiMessage } from '@gfargo/tsoundkit/midi-input'
 import test from 'ava'
 import { LOOKS } from '@gfargo/tsoundkit/fx'
-import { initialState, lookAt } from '../engine/state.js'
-import { controlText, knobsNow, settingOf } from '../ui/midi-defaults.js'
+import { initialState, lookAt, withStrip } from '../engine/state.js'
+import {
+  controlText,
+  faderSettings,
+  knobsNow,
+  settingOf,
+} from '../ui/midi-defaults.js'
 import { type Control, findKnob, type MidiKnobs } from '../ui/midi-knobs.js'
 
 const LAUNCHKEY = 'Launchkey MK3 49'
-const apps = ['tdrums', 'tbass', 'tpiano', 'tsynth', 'tsampler']
+const apps = ['tdrums', 'tbass', 'tpiano', 'tsynth', 'tsampler'].map(
+  (name) => ({ name, app: name })
+)
+// Apps too old to share their volume.
+const faders = faderSettings(apps, initialState())
 const launchkey = (controller: number, channel = 1): Control => ({
   device: LAUNCHKEY,
   channel,
@@ -37,12 +46,12 @@ test('what a Launchkey MK3 49 sends is named, and starts on a setting', (t) => {
         ? launchkey(message.controller, message.channel + 1)
         : undefined
     t.is(control ? controlText(control) : '', name, hex)
-    t.is(control && settingOf({}, control, apps), id, hex)
+    t.is(control && settingOf({}, control, faders), id, hex)
   }
 })
 
 test('every look has the settings the knobs start on', (t) => {
-  const starts = Object.keys(knobsNow({}, [LAUNCHKEY], { apps: [] }))
+  const starts = Object.keys(knobsNow({}, [LAUNCHKEY], { faders: [] }))
   t.is(starts.length, 8)
   for (const index of LOOKS.keys()) {
     const state = lookAt(initialState(), index)
@@ -55,7 +64,7 @@ test('every look has the settings the knobs start on', (t) => {
 test('other known devices start the same way, and their controls have names of their own', (t) => {
   const devices = ['LPD8', 'MPD218', 'MPK mini 3', 'Minilab3', 'KeyStep 37']
   for (const device of devices) {
-    const now = knobsNow({}, [device], { apps })
+    const now = knobsNow({}, [device], { faders })
     const names = Object.values(now).map((control) => controlText(control))
     t.true(names.includes('Knob 1'), device)
     t.is(new Set(names).size, names.length, device)
@@ -64,7 +73,7 @@ test('other known devices start the same way, and their controls have names of t
 
 test('a device that isn’t known, or a port for a DAW, starts with nothing', (t) => {
   const daw = 'Launchkey MK3 49 LKMK3 DAW Out'
-  t.deepEqual(knobsNow({}, ['nanoKONTROL2', daw], { apps }), {})
+  t.deepEqual(knobsNow({}, ['nanoKONTROL2', daw], { faders }), {})
   t.is(controlText({ ...launchkey(21), device: 'nanoKONTROL2' }), 'CC 21')
 })
 
@@ -74,12 +83,12 @@ test('the user’s knobs win over where knobs start', (t) => {
     'space.return': launchkey(22),
     'echo.return': 'none',
   }
-  t.is(settingOf(own, launchkey(22), apps), 'space.return')
-  t.is(settingOf(own, launchkey(21), apps), undefined)
-  t.is(settingOf(own, launchkey(25), apps), undefined)
+  t.is(settingOf(own, launchkey(22), faders), 'space.return')
+  t.is(settingOf(own, launchkey(21), faders), undefined)
+  t.is(settingOf(own, launchkey(25), faders), undefined)
   // The same knob, with the device set to another channel.
-  t.is(settingOf(own, launchkey(22, 3), apps), undefined)
-  const now = knobsNow(own, [LAUNCHKEY], { apps })
+  t.is(settingOf(own, launchkey(22, 3), faders), undefined)
+  const now = knobsNow(own, [LAUNCHKEY], { faders })
   t.deepEqual(now['space.return'], launchkey(22))
   t.false(Object.hasOwn(now, 'echo.return'))
   t.false(Object.hasOwn(now, 'space.reverb.size'))
@@ -87,7 +96,28 @@ test('the user’s knobs win over where knobs start', (t) => {
 })
 
 test('only the parts listened to are shown', (t) => {
-  const now = knobsNow({}, [LAUNCHKEY], { apps, listensTo: ['faders'] })
+  const now = knobsNow({}, [LAUNCHKEY], { faders, listensTo: ['faders'] })
   t.is(Object.keys(now).length, 9)
   t.true(Object.keys(now).every((id) => id.startsWith('send.')))
+})
+
+test('the faders are left to apps that share their volume, and move the demo band’s', (t) => {
+  const one = withStrip(initialState(), 'tbass', { volume: 1 })
+  t.deepEqual(faderSettings(apps, one), [])
+  let demo = initialState()
+  const parts = ['drums', 'bass', 'keys']
+  for (const name of parts) {
+    demo = withStrip(demo, name, { volume: 1 })
+  }
+
+  const band = parts.map((name) => ({ name, app: 'demo' }))
+  t.deepEqual(faderSettings(band, demo), [
+    'level.drums',
+    'level.bass',
+    'level.keys',
+  ])
+  t.deepEqual(
+    faderSettings([...band, ...apps], withStrip(demo, 'tbass', { volume: 1 })),
+    []
+  )
 })

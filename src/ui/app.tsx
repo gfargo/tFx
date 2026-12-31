@@ -42,6 +42,7 @@ import type {
   ToEngine,
 } from '../engine/engine.js'
 import {
+  withoutVolume,
   clampTempo,
   type FxState,
   lookText,
@@ -50,7 +51,7 @@ import {
 } from '../engine/state.js'
 import { FX_KEYS } from '../keys.js'
 import { fixedHelpNotes, helpSections, midiHelpNotes } from './help.js'
-import { controlText } from './midi-defaults.js'
+import { controlText, faderSettings } from './midi-defaults.js'
 import { type Control, type MidiKnobs, settingId } from './midi-knobs.js'
 import { type Controllers, useMidiKnobs } from './use-midi-knobs.js'
 import {
@@ -69,6 +70,9 @@ import {
   type Row,
   rowKey,
   rowKnobs,
+  type Knob,
+  hearLevel,
+  levelChange,
   settleCursor,
   startRack,
 } from './rack.js'
@@ -329,7 +333,7 @@ const rackView = ({
   const knob = Math.max(0, Math.min(rack.knob, knobs.length - 1))
   // Name, gaps, percentages and the lag column take about 42 columns; the
   // three bars share the rest.
-  const bar = Math.max(4, Math.min(16, Math.floor((width - 44) / 3)))
+  const bar = Math.max(4, Math.min(16, Math.floor((width - 45) / 3)))
   const strips = new Map(snapshot.strips.map((each) => [each.name, each]))
   const appRows = rows.filter(
     (each): each is Extract<Row, { kind: 'strip' }> => each.kind === 'strip'
@@ -349,6 +353,7 @@ const rackView = ({
   return {
     rows,
     selected,
+    knobs,
     knob,
     bar,
     strips,
@@ -400,16 +405,27 @@ export default function App({
   // the one before.
   const rackRef = useRef(rack)
   const setRack = useCallback(
-    (change: (current: RackState) => RackState) => {
+    (
+      change: (current: RackState) => RackState,
+      from: 'here' | 'app' = 'here'
+    ) => {
+      const { state } = rackRef.current
       const next = settleCursor(change(rackRef.current), rowsNow())
       if (next === rackRef.current) {
         return
       }
 
       rackRef.current = next
+      for (const strip of from === 'here' ? appsNow() : []) {
+        const level = levelChange(state, next.state, strip)
+        if (level !== undefined) {
+          engine.send({ type: 'level', strip, level })
+        }
+      }
+
       setRackShown(next)
     },
-    [rowsNow]
+    [appsNow, engine, rowsNow]
   )
 
   const replacedRef = useRef<FxState | undefined>(undefined)
@@ -497,10 +513,26 @@ export default function App({
               ...list.filter((each) => each.name !== event.strip),
               { name: event.strip, app: event.app },
             ])
-            setRack((current) => ({
-              ...current,
-              state: rememberStrip(current.state, event.strip),
-            }))
+            // One that was here before may be of a version that says nothing.
+            setRack(
+              (current) => ({
+                ...current,
+                state: withoutVolume(
+                  rememberStrip(current.state, event.strip),
+                  event.strip
+                ),
+              }),
+              'app'
+            )
+            break
+          }
+
+          case 'level': {
+            setRack(
+              (current) =>
+                hearLevel(current, rowsNow(), event.strip, event.level),
+              'app'
+            )
             break
           }
 
@@ -551,7 +583,7 @@ export default function App({
           }
         }
       }),
-    [engine, board, setJoined, setRack]
+    [engine, board, rowsNow, setJoined, setRack]
   )
 
   const midiKnobs = useMidiKnobs({
@@ -562,8 +594,9 @@ export default function App({
     board,
     rackRef,
     setRack,
-    apps: joined.map((each) => each.name),
+    faders: faderSettings(joined, rack.state),
     appsNow,
+    fadersNow: () => faderSettings(joinedRef.current, rackRef.current.state),
   })
 
   // "clip" shows for a moment after the master hits the limiter.
@@ -677,14 +710,14 @@ export default function App({
       ...current,
       state: {
         ...replaced,
-        // The tempo and mutes are as they are now; apps that joined since
+        // The tempo, volumes and mutes are as they are now; apps that joined since
         // keep what they have.
         tempo: current.state.tempo,
         strips: Object.fromEntries(
           Object.entries({ ...current.state.strips, ...replaced.strips }).map(
-            ([name, strip]) => [
+            ([name, { sendA, sendB }]) => [
               name,
-              { ...strip, muted: stripOf(current.state, name).muted },
+              { ...stripOf(current.state, name), sendA, sendB },
             ]
           )
         ),
@@ -835,6 +868,7 @@ export default function App({
   const {
     rows,
     selected,
+    knobs: selectedKnobs,
     knob,
     bar,
     strips,
@@ -852,11 +886,11 @@ export default function App({
       <Text dimColor wrap="truncate-end">
         {'  '}
         {'APP'.padEnd(11)}
-        {'IN'.padEnd(bar + 2)}
+        {'LEVEL'.padEnd(bar + 6)}
         {'SPACE'.padEnd(bar + 6)}
         {'ECHO'.padEnd(bar + 6)}
-        {'LAG'.padEnd(5)}
-        {hidden > 0 ? `+${hidden} more` : ''}
+        {'LAG '}
+        {hiddenText(hidden, width - 2 - 13 - 3 * (bar + 6) - 4)}
       </Text>
       {appRows.length === 0 ? (
         <EmptyNote
@@ -870,9 +904,9 @@ export default function App({
             key={rowKey(each)}
             name={each.name}
             state={rack.state}
-            knob={
+            picked={
               selected !== undefined && rowKey(selected) === rowKey(each)
-                ? knob
+                ? selectedKnobs[knob]
                 : undefined
             }
             peak={strips.get(each.name)?.peak ?? 0}
@@ -1054,14 +1088,16 @@ function EmptyNote({
   )
 }
 
+// As wide as a percentage.
+const NO_VOLUME = ' '.repeat(4)
+
 type StripRowProps = {
   readonly name: string
   readonly state: FxState
   /**
-  The send Tab has picked, 0 for Space and 1 for Echo, when the cursor is on
-  this row.
+  The knob Tab has picked, when the cursor is on this row.
   */
-  readonly knob: number | undefined
+  readonly picked: Knob | undefined
   readonly peak: number
   readonly delayMs: number | undefined
   /**
@@ -1078,10 +1114,18 @@ right on it, else "+12 ms".
 export const lagText = (delayMs: number | undefined): string =>
   delayMs === undefined || delayMs < 1 ? '' : `+${Math.round(delayMs)} ms`
 
+/**
+How many apps the list has no room for, in `room` columns.
+*/
+export const hiddenText = (hidden: number, room: number): string => {
+  const text = `+${hidden} more`
+  return hidden === 0 ? '' : cellWidth(text) > room ? `+${hidden}` : text
+}
+
 function StripRow({
   name,
   state,
-  knob,
+  picked,
   peak,
   delayMs,
   late,
@@ -1089,15 +1133,18 @@ function StripRow({
 }: StripRowProps) {
   const strip = stripOf(state, name)
   const off = strip.muted
-  const cursor = knob !== undefined
+  const cursor = picked !== undefined
   const label = truncateCells(name, 10)
-  const send = (which: 0 | 1) => {
-    const value = which === 0 ? strip.sendA : strip.sendB
-    const on = knob === which
+  const isOn = (which: 'volume' | 'sendA' | 'sendB') =>
+    picked?.kind === 'send' && picked.which === which
+  const send = (which: 'sendA' | 'sendB') => {
+    const value = strip[which]
+    const on = isOn(which)
+    const color = which === 'sendA' ? COLORS.space : COLORS.echo
     return (
       <>
         <Text
-          color={off ? COLORS.muted : which === 0 ? COLORS.space : COLORS.echo}
+          color={off ? COLORS.muted : color}
           dimColor={cursor && !on && !noColor}
         >
           {levelBar(value, bar)}
@@ -1110,6 +1157,7 @@ function StripRow({
     )
   }
 
+  const isVolume = isOn('volume')
   return (
     <Text wrap="truncate-end">
       <Text color={COLORS.brand}>{cursor ? '▸ ' : '  '}</Text>
@@ -1120,9 +1168,12 @@ function StripRow({
       <Text color={off ? COLORS.muted : COLORS.meter}>
         {meterBar(peak, bar)}
       </Text>
+      <Text bold={isVolume} inverse={isVolume} dimColor={!isVolume}>
+        {strip.volume === undefined ? NO_VOLUME : percent(strip.volume)}
+      </Text>
       {'  '}
-      {send(0)}
-      {send(1)}
+      {send('sendA')}
+      {send('sendB')}
       {off ? (
         <Text dimColor>muted</Text>
       ) : (

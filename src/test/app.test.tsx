@@ -136,6 +136,47 @@ test('on an app, Tab picks its Echo send in the row and → turns it', async (t)
   app.unmount()
 })
 
+test('an app that says its volume can be turned and muted from its row', async (t) => {
+  const { link, sent, tell } = fakeEngine()
+  const app = render(<App initial={initialState('Dub')} engine={link} />)
+  const levels = () => sent.filter((message) => message.type === 'level')
+  await delay(100)
+  tell({ type: 'join', strip: 'tdrums', app: 'tdrums' })
+  tell({ type: 'join', strip: 'old', app: 'old' })
+  tell({
+    type: 'level',
+    strip: 'tdrums',
+    level: { volume: 0.64, muted: false },
+  })
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /tdrums .*64%/v)
+  t.notRegex(plain(app.lastFrame()), /Dub\*/v)
+  t.deepEqual(levels(), [])
+  app.stdin.write('\u{1B}[A')
+  app.stdin.write('\u{1B}[A')
+  app.stdin.write('\u{1B}[A')
+  app.stdin.write('\u{1B}[A')
+  app.stdin.write('\u{1B}[A')
+  await delay(100)
+  app.stdin.write('[')
+  app.stdin.write('m')
+  await delay(100)
+  const frame = plain(app.lastFrame())
+  t.regex(frame, /▸ tdrums .*62%.*muted/v)
+  // Neither is a change to the look.
+  t.notRegex(frame, /Dub\*/v)
+  t.deepEqual(levels(), [
+    { type: 'level', strip: 'tdrums', level: { volume: 0.62 } },
+    { type: 'level', strip: 'tdrums', level: { muted: true } },
+  ])
+  // Another look keeps both, and tells the app nothing.
+  app.stdin.write('.')
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /tdrums .*62%.*muted/v)
+  t.is(levels().length, 2)
+  app.unmount()
+})
+
 test('the cursor stays on its app as another leaves', async (t) => {
   const { link, tell } = fakeEngine()
   const saved: FxState[] = []
@@ -204,7 +245,7 @@ test('a mute isn’t an edit to the look', async (t) => {
   app.unmount()
 })
 
-test('the help lists the new keys and says R keeps mutes', async (t) => {
+test('the help lists the new keys and says R keeps volumes and mutes', async (t) => {
   const { link } = fakeEngine()
   const app = render(<App initial={initialState()} engine={link} />)
   await delay(100)
@@ -212,7 +253,7 @@ test('the help lists the new keys and says R keeps mutes', async (t) => {
   await delay(100)
   const frame = plain(app.lastFrame())
   t.regex(frame, /Shift\+Tab/v)
-  t.regex(frame, /muted apps/v)
+  t.regex(frame, /mutes\s+stay/v)
   t.notRegex(frame, /Space +mute/v)
   app.unmount()
 })
@@ -297,7 +338,7 @@ for (const [columns, rows] of [
       screen.frame()
     )
     t.regex(screen.frame(), /Echo bus/v)
-    t.regex(screen.frame(), /\+\d+ more/v)
+    t.regex(screen.frame(), columns === 56 ? /LAG \+15/v : /\+\d+ more/v)
     t.regex(lines.at(-1)!, /\? help/v)
     // Back up to the first app: still fits, and that app shows.
     await screen.press(...Array.from({ length: 20 }, () => '\u{1B}[A'))

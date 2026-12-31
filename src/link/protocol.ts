@@ -12,9 +12,11 @@ export {
   fxAddress,
   type Hello,
   type HubState,
+  type LevelMessage,
   MAX_BLOCK_FRAMES,
   type Message,
   parseHello,
+  parseLevel,
   sharedClock,
   sharedClockOffset,
 } from '@gfargo/tsoundkit/fx-link'

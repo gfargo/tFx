@@ -9,7 +9,7 @@ import {
 } from 'react'
 import type { MessageBoard, ShownMessage } from '@gfargo/tsoundkit/messages'
 import type { MidiInput } from '@gfargo/tsoundkit/midi-input'
-import { controlText, knobsNow, settingOf } from './midi-defaults.js'
+import { controlText, isFader, knobsNow, settingOf } from './midi-defaults.js'
 import {
   assign,
   type Control,
@@ -85,10 +85,14 @@ type MidiKnobsOptions = {
   readonly rackRef: Readonly<RefObject<RackState>>
   readonly setRack: (change: (current: RackState) => RackState) => void
   /**
-  The apps sending, by name, in the Rack's order: as drawn, and now.
+  The apps sending, by name, in the Rack's order, now.
   */
-  readonly apps: readonly string[]
   readonly appsNow: () => readonly string[]
+  /**
+  The settings the faders start on (`faderSettings`): as drawn, and now.
+  */
+  readonly faders: readonly string[]
+  readonly fadersNow: () => readonly string[]
 }
 
 /**
@@ -103,8 +107,9 @@ export const useMidiKnobs = ({
   board,
   rackRef,
   setRack,
-  apps,
+  faders,
   appsNow,
+  fadersNow,
 }: MidiKnobsOptions) => {
   const [devices, setDevices] = useState(() => midi?.devices ?? [])
   // What the user chose, which is what is saved.
@@ -117,10 +122,13 @@ export const useMidiKnobs = ({
   const gripsRef = useRef(new Map<string, Grip>())
 
   // The knobs on settings: the user's, and those the devices start with.
-  const assigned = knobsNow(own, devices, { apps, listensTo: midi?.listensTo })
+  const assigned = knobsNow(own, devices, {
+    faders,
+    listensTo: midi?.listensTo,
+  })
   const controlOn = (id: string): Control | undefined =>
     knobsNow(ownRef.current, midi?.devices ?? [], {
-      apps: appsNow(),
+      faders: fadersNow(),
       listensTo: midi?.listensTo,
     })[id]
 
@@ -199,7 +207,7 @@ export const useMidiKnobs = ({
   const hearControls = useEffectEvent((moves: Iterable<ControlMove>) => {
     for (const move of moves) {
       const { control } = move
-      const had = settingOf(ownRef.current, control, appsNow())
+      const had = settingOf(ownRef.current, control, fadersNow())
       const id = learningRef.current
       if (id !== undefined) {
         learn(undefined)
@@ -213,10 +221,17 @@ export const useMidiKnobs = ({
         gripsRef.current.set(controlKey(control), {
           at: move.values.at(-1) ?? 0,
         })
-        board.notice(
-          `${controlText(control)} isn't on a setting: pick one, press L and move it`,
-          { once: 'unassigned' }
-        )
+        // A fader is an app's volume, which that app says itself.
+        if (
+          !isFader(control) ||
+          fadersNow().length > 0 ||
+          appsNow().length === 0
+        ) {
+          board.notice(
+            `${controlText(control)} isn't on a setting: pick one, press L and move it`,
+            { once: 'unassigned' }
+          )
+        }
       } else {
         followControl(had, move)
       }
@@ -319,7 +334,7 @@ export const useMidiKnobs = ({
       if (control !== undefined) {
         reassign(unassign(ownRef.current, id))
         // One put here from the setting it starts on goes back to it.
-        const back = settingOf(ownRef.current, control, appsNow())
+        const back = settingOf(ownRef.current, control, fadersNow())
         board.notice(
           `${controlText(control)} no longer moves ${settingName(id) ?? id}${back === undefined ? '' : `, and is back on ${settingName(back) ?? back}`}`
         )

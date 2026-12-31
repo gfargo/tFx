@@ -54,7 +54,7 @@ export const SCENES = [
     size: [80, 22],
     args: ['--midi', 'off', '--demo', '--look', 'dub', '--tempo', '112'],
     start: 2500,
-    keys: ['Up', 'Right', ']', ']', ']', ']', ']', 1500],
+    keys: ['Up', '[', '[', '[', '[', '[', '[', 1500],
   },
   {
     name: 'tfx-echo',

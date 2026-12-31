@@ -22,7 +22,7 @@ export const helpSections = (): HelpSections => [
       ['Tab  Shift+Tab', 'next / previous knob'],
       ['← →  [ ]', 'turn the knob down / up'],
       ['Shift+← →  { }', 'turn it further'],
-      ['M', "mute an app's sends / bypass a bus"],
+      ['M', 'mute an app / bypass a bus'],
       ['L', 'learn: move a MIDI knob to put it on the setting'],
     ],
   ],
@@ -31,7 +31,7 @@ export const helpSections = (): HelpSections => [
     [
       [', .', 'previous / next look'],
       [`1–${LOOKS.length}`, 'jump to a look'],
-      ['R', 'put the look back (muted apps stay muted)'],
+      ['R', 'put the look back (volumes and mutes stay)'],
     ],
   ],
   [
@@ -51,7 +51,8 @@ export const fixedHelpNotes = (): string[] => {
     actionKeyLabel(FX_KEYS, action, { first: true })
   return [
     'Each app plays its own dry sound and sends a copy; tFx plays the reverb and echo in time with it.',
-    `A changed look shows *. R puts it back (mutes stay); ${key('bringBack')} brings back a look a key replaced.`,
+    "LEVEL: an app's sound now and its volume, the same one its fader moves. An older version of an app shows none, and M mutes only its sends.",
+    `A changed look shows *. R puts it back (volumes and mutes stay); ${key('bringBack')} brings back a look a key replaced.`,
     "LAG: how far behind the dry sound an app's effects play.",
     `The echo follows the tempo: ${key('tempoDown')} ${key('tempoUp')} here, or the shared one with --sync.`,
   ]

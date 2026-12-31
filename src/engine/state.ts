@@ -37,6 +37,11 @@ export type Strip = {
   sendA: number
   sendB: number
   muted: boolean
+  /**
+  The app's own volume, 0 to 1, once it has said what it is. It isn't saved:
+  the app has it. Without it a mute only cuts what the app sends.
+  */
+  volume?: number
 }
 
 export type FxState = {
@@ -149,8 +154,8 @@ export const stripOf = (state: FxState, name: string): Strip =>
 
 /**
 A strip with some of its settings changed. A send that moves marks the look
-edited; a mute doesn't, since a mute is a mixing choice apart from the look
-(R keeps it). Nothing that stays as it was, such as a knob already at its
+edited; a mute or a volume doesn't, since those are mixing choices apart from
+the look (R keeps them). Nothing that stays as it was, such as a knob already at its
 end, counts as an edit.
 */
 export const withStrip = (
@@ -162,9 +167,17 @@ export const withStrip = (
   const strip = { ...before, ...change }
   strip.sendA = clamp01(strip.sendA)
   strip.sendB = clamp01(strip.sendB)
+  if (strip.volume !== undefined) {
+    strip.volume = clamp01(strip.volume)
+  }
+
   const sendsMoved =
     strip.sendA !== before.sendA || strip.sendB !== before.sendB
-  if (!sendsMoved && strip.muted === before.muted) {
+  if (
+    !sendsMoved &&
+    strip.muted === before.muted &&
+    strip.volume === before.volume
+  ) {
     return state
   }
 
@@ -173,6 +186,16 @@ export const withStrip = (
     edited: state.edited || sendsMoved,
     strips: { ...state.strips, [name]: strip },
   }
+}
+
+/**
+A strip whose app isn't known to say how loud it is, as when it just joined.
+*/
+export const withoutVolume = (state: FxState, name: string): FxState => {
+  const { volume, ...strip } = stripOf(state, name)
+  return volume === undefined
+    ? state
+    : { ...state, strips: { ...state.strips, [name]: strip } }
 }
 
 /**
@@ -186,7 +209,7 @@ export const rememberStrip = (state: FxState, name: string): FxState =>
 
 /**
 Whether anything was changed since `start`. Apps that only joined don't
-count, nor does the tempo with `tempo` false, as when the shared beat sets it.
+count, nor do the volumes, which the apps keep, nor does the tempo with `tempo` false, as when the shared beat sets it.
 */
 export const isChanged = (
   state: FxState,
@@ -195,12 +218,14 @@ export const isChanged = (
 ): boolean => {
   const joined = Object.keys(state.strips)
   let expected = start
+  let now = state
   for (const name of joined) {
-    expected = rememberStrip(expected, name)
+    expected = withoutVolume(rememberStrip(expected, name), name)
+    now = withoutVolume(now, name)
   }
 
   return !isDeepStrictEqual(
-    { ...state, tempo: tempo ? state.tempo : start.tempo },
+    { ...now, tempo: tempo ? state.tempo : start.tempo },
     expected
   )
 }

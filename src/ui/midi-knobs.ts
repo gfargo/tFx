@@ -39,7 +39,8 @@ In place of a control: the setting was cleared, so no control starts on it.
 export const NO_KNOB = 'none'
 
 /**
-What the user put on each setting, by the setting's id: `send.drums.space`,
+What the user put on each setting, by the setting's id: `level.drums`,
+`send.drums.space`,
 `space.return` or `echo.delay.feedback`. A setting is named by its effect,
 not by its place in the chain, so a control keeps its setting from look to
 look. The ones a known device starts with are in midi-defaults.ts.
@@ -62,6 +63,10 @@ A setting's id. The second of the same effect on a bus is `reverb#2`.
 export const settingId = (state: FxState, knob: Knob): string => {
   switch (knob.kind) {
     case 'send': {
+      if (knob.which === 'volume') {
+        return `level.${knob.strip}`
+      }
+
       return `send.${knob.strip}.${knob.which === 'sendA' ? 'space' : 'echo'}`
     }
 
@@ -81,6 +86,7 @@ export const settingId = (state: FxState, knob: Knob): string => {
 }
 
 const SEND = /^send\.(?<strip>[^.]+)\.(?<bus>space|echo)$/v
+const LEVEL = /^level\.(?<strip>[^.]+)$/v
 const RETURN = /^(?<bus>space|echo)\.return$/v
 const PARAM =
   /^(?<bus>space|echo|master)\.(?<effect>[a-z]+)(?:#(?<nth>[2-9]))?\.(?<key>\w+)$/v
@@ -93,6 +99,11 @@ export const settingName = (id: string): string | undefined => {
   const send = SEND.exec(id)?.groups
   if (send) {
     return `${send['strip']} to ${BUS_NAMES[send['bus'] as BusName]}`
+  }
+
+  const level = LEVEL.exec(id)?.groups
+  if (level) {
+    return `${level['strip']} volume`
   }
 
   const back = RETURN.exec(id)?.groups
@@ -131,6 +142,13 @@ export const findKnob = (
       : undefined
   }
 
+  const strip = LEVEL.exec(id)?.groups?.['strip']
+  if (strip !== undefined) {
+    return joined.includes(strip) && stripOf(state, strip).volume !== undefined
+      ? { kind: 'send', strip, which: 'volume', label: '' }
+      : undefined
+  }
+
   const bus = BUSES.find((each) => id.startsWith(`${each}.`))
   return bus === undefined
     ? undefined
@@ -143,7 +161,7 @@ A setting's value now.
 const knobValue = (state: FxState, knob: Knob): FxValue => {
   switch (knob.kind) {
     case 'send': {
-      return stripOf(state, knob.strip)[knob.which]
+      return stripOf(state, knob.strip)[knob.which] ?? 1
     }
 
     case 'return': {

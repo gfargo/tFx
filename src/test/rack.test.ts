@@ -1,9 +1,10 @@
 import test from 'ava'
-import { initialState, stripOf, withStrip } from '../engine/state.js'
+import { initialState, isChanged, stripOf, withStrip } from '../engine/state.js'
 import {
   actionFor,
   applyAction,
   cursorIndex,
+  hearLevel,
   knobPage,
   type RackState,
   rackRows,
@@ -224,4 +225,33 @@ test('in kitty terminals a release does nothing, and only sweeps repeat', (t) =>
   t.deepEqual(actionFor('c', { ctrl: true, eventType: 'press' }), {
     type: 'quit',
   })
+})
+
+test('the cursor stays on its send as an app’s volume appears', (t) => {
+  const apps = rackRows(['tdrums', 'tbass'])
+  const rack = {
+    ...startRack(initialState('Dub'), apps),
+    row: rowKey(apps[0]!),
+    rowIndex: 0,
+    knob: 1,
+  }
+  const heard = hearLevel(rack, apps, 'tdrums', { volume: 0.5, muted: false })
+  t.is(heard.knob, 2)
+  t.is(rowKnobs(heard.state, apps[0]!)[heard.knob]!.label, 'to Echo')
+  // Another app's, or a later one, moves nothing.
+  t.is(hearLevel(rack, apps, 'tbass', { volume: 0.5 }).knob, 1)
+  t.is(hearLevel(heard, apps, 'tdrums', { volume: 0.4 }).knob, 2)
+  // An app says a saved mute isn't so.
+  const muted = withStrip(rack.state, 'tdrums', { muted: true })
+  t.false(
+    stripOf(
+      hearLevel({ ...rack, state: muted }, apps, 'tdrums', {
+        volume: 1,
+        muted: false,
+      }).state,
+      'tdrums'
+    ).muted
+  )
+  // The app keeps its volume, so there is nothing to save.
+  t.false(isChanged(heard.state, initialState('Dub')))
 })

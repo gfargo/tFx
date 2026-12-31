@@ -1,6 +1,7 @@
 import path from 'node:path'
 import test from 'ava'
-import { temporaryFolder } from '@gfargo/tsoundkit/testing'
+import { OutputLevel } from '@gfargo/tsoundkit/output-level'
+import { delay, temporaryFolder } from '@gfargo/tsoundkit/testing'
 import {
   FxEngine,
   type FromEngine,
@@ -10,6 +11,7 @@ import {
 import { initialState } from '../engine/state.js'
 import { sharedClock } from '../link/protocol.js'
 import { FxSink } from '../link/sink.js'
+import { DemoBand } from '../demo.js'
 
 test('the engine takes an app’s sends and reports it on the rack', async (t) => {
   const folder = temporaryFolder('tfx-engine-', t)
@@ -105,4 +107,80 @@ test('the engine says sync is off when it can’t join the beat', async (t) => {
   t.true(
     events.some((event) => event.type === 'problem' && event.id === 'sync')
   )
+})
+
+test('an app and tFx share its volume, and a mute here silences it', async (t) => {
+  const folder = temporaryFolder('tfx-engine-', t)
+  const address = path.join(folder, 'tfx.sock')
+  const events: FromEngine[] = []
+  const engine = new FxEngine(
+    {
+      state: initialState('Dry'),
+      address,
+      prefer: 'none',
+      snapshotsPerSecond: 50,
+    },
+    (event) => {
+      events.push(event)
+    }
+  )
+  await engine.start()
+  const level = new OutputLevel()
+  level.volume = 0.6
+  const sink = new FxSink({ app: 'tdrums', sampleRate: 44_100, address, level })
+  const heard = () => events.filter((event) => event.type === 'level')
+  const until = async (isDone: () => boolean) => {
+    for (let waited = 0; !isDone() && waited < 3000; waited += 10) {
+      // eslint-disable-next-line no-await-in-loop
+      await delay(10)
+    }
+  }
+
+  await until(() => heard().length > 0)
+  t.deepEqual(heard(), [
+    { type: 'level', strip: 'tdrums', level: { volume: 0.6, muted: false } },
+  ])
+  engine.receive({ type: 'level', strip: 'tdrums', level: { muted: true } })
+  await until(() => level.muted)
+  t.true(level.muted)
+  engine.receive({ type: 'level', strip: 'tdrums', level: { volume: 0.3 } })
+  await until(() => level.volume === 0.3)
+  t.is(level.volume, 0.3)
+  // What tFx did isn't said back; a fader's moves are, the last at a tick.
+  t.is(heard().length, 1)
+  level.volume = 0.4
+  level.volume = 0.5
+  await until(() => heard().length > 1)
+  t.deepEqual(heard()[1], {
+    type: 'level',
+    strip: 'tdrums',
+    level: { volume: 0.5 },
+  })
+  // Without tFx it plays again.
+  engine.close()
+  await until(() => !level.muted)
+  t.false(level.muted)
+  sink.close()
+})
+
+test('the demo band’s parts go down and mute like apps', (t) => {
+  const peak = (band: DemoBand) => {
+    let highest = 0
+    for (let block = 0; block < 100; block++) {
+      for (const sample of band.render(512)) {
+        highest = Math.max(highest, Math.abs(sample))
+      }
+    }
+
+    return highest
+  }
+
+  const band = new DemoBand({ sinks: false })
+  t.true(peak(band) > 0.1)
+  for (const level of Object.values(band.levels)) {
+    level.setFromFx({ muted: true })
+  }
+
+  band.render(4096)
+  t.true(peak(band) < 0.001)
 })

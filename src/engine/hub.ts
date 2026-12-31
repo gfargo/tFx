@@ -6,8 +6,10 @@ import {
   encodeMessage,
   FrameReader,
   parseHello,
+  parseLevel,
   type AudioBlock,
   type Hello,
+  type LevelMessage,
 } from '../link/protocol.js'
 
 /**
@@ -23,12 +25,25 @@ export type Connection = {
   readonly strip: string
   readonly hello: Hello
   send(state: { look: string; delay: number }): void
+  /**
+  Turn the app itself up or down, or mute it.
+  */
+  setLevel(level: Level): void
 }
+
+/**
+How loud an app is: its own volume, 0 to 1, and whether tFx has it muted.
+*/
+export type Level = Omit<LevelMessage, 'type'>
 
 export type HubEvents = {
   onJoin(connection: Connection): void
   onAudio(connection: Connection, block: AudioBlock): void
   onLeave(connection: Connection, reason?: string): void
+  /**
+  An app said how loud it is. One that never does can't be turned from here.
+  */
+  onLevel?(connection: Connection, level: Level): void
   /**
   An app that couldn't join, and why.
   */
@@ -217,6 +232,11 @@ export class Hub {
     const reader = new FrameReader({
       onMessage: (message) => {
         if (connection) {
+          const level = parseLevel(message)
+          if (level !== undefined) {
+            this.events.onLevel?.(connection, level)
+          }
+
           return
         }
 
@@ -247,6 +267,11 @@ export class Hub {
           send({ look, delay }) {
             if (!socket.destroyed) {
               socket.write(encodeMessage({ type: 'state', strip, look, delay }))
+            }
+          },
+          setLevel(level) {
+            if (!socket.destroyed) {
+              socket.write(encodeMessage({ type: 'level', ...level }))
             }
           },
         }

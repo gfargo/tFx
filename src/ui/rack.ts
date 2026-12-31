@@ -5,6 +5,7 @@ import {
   type SharedAction,
 } from '@gfargo/tsoundkit/keymap'
 import { normalizeKey } from '@gfargo/tsoundkit/keys'
+import type { Level } from '../engine/hub.js'
 import {
   type BusKnob,
   type BusName,
@@ -27,8 +28,8 @@ import { percent } from './theme.js'
 
 /**
 The Rack: one row for each app sending, then one for each bus. Tab picks a
-knob on the row the cursor is on and ← → turns it: an app's two sends are
-in its own row, and a bus shows its knobs underneath, a page at a time.
+knob on the row the cursor is on and ← → turns it: an app's volume and its two
+sends are in its own row, and a bus shows its knobs underneath, a page at a time.
 */
 
 export type Row =
@@ -51,7 +52,7 @@ export const BUS_NAMES: Record<BusName, string> = {
 export type SendKnob = {
   kind: 'send'
   strip: string
-  which: 'sendA' | 'sendB'
+  which: 'volume' | 'sendA' | 'sendB'
   label: string
 }
 
@@ -80,6 +81,16 @@ export const knobPage = (
 export const rowKnobs = (state: FxState, row: Row): Knob[] =>
   row.kind === 'strip'
     ? [
+        ...(stripOf(state, row.name).volume === undefined
+          ? []
+          : [
+              {
+                kind: 'send',
+                strip: row.name,
+                which: 'volume',
+                label: 'Volume',
+              } as const,
+            ]),
         { kind: 'send', strip: row.name, which: 'sendA', label: 'to Space' },
         { kind: 'send', strip: row.name, which: 'sendB', label: 'to Echo' },
       ]
@@ -94,7 +105,7 @@ export const knobReading = (
 ): { position: number; text: string } => {
   switch (knob.kind) {
     case 'send': {
-      const value = stripOf(state, knob.strip)[knob.which]
+      const value = stripOf(state, knob.strip)[knob.which] ?? 1
       return { position: value, text: percent(value).trim() }
     }
 
@@ -120,7 +131,7 @@ export const turn = (
   big: boolean
 ): FxState => {
   if (knob.kind === 'send') {
-    const current = stripOf(state, knob.strip)[knob.which]
+    const current = stripOf(state, knob.strip)[knob.which] ?? 1
     return withStrip(state, knob.strip, {
       [knob.which]: clamp01(current + steps * (big ? 0.1 : 0.02)),
     })
@@ -130,7 +141,54 @@ export const turn = (
 }
 
 /**
-M on a row: mutes an app's sends, or bypasses a bus. A mute isn't an edit
+What an app said of its own level. Its Volume comes first in its row, so the
+cursor stays on the knob it was on as that appears.
+*/
+export const hearLevel = (
+  rack: RackState,
+  rows: readonly Row[],
+  strip: string,
+  level: Level
+): RackState => {
+  const { volume, muted } = stripOf(rack.state, strip)
+  const row = rows[cursorIndex(rack, rows)]
+  const isNew = volume === undefined && level.volume !== undefined
+  return {
+    ...rack,
+    knob:
+      isNew && rack.knob > 0 && row?.kind === 'strip' && row.name === strip
+        ? rack.knob + 1
+        : rack.knob,
+    state: withStrip(rack.state, strip, {
+      volume: level.volume ?? volume,
+      muted: level.muted ?? muted,
+    }),
+  }
+}
+
+/**
+What to tell an app whose volume or mute was changed here, or undefined when
+neither was or it can't be told.
+*/
+export const levelChange = (
+  before: FxState,
+  after: FxState,
+  strip: string
+): Level | undefined => {
+  const was = stripOf(before, strip)
+  const { volume, muted } = stripOf(after, strip)
+  if (volume === undefined || (was.volume === volume && was.muted === muted)) {
+    return undefined
+  }
+
+  return {
+    ...(was.volume !== volume && { volume }),
+    ...(was.muted !== muted && { muted }),
+  }
+}
+
+/**
+M on a row: mutes an app, or bypasses a bus. A mute isn't an edit
 to the look; a bypass is.
 */
 export const toggleRow = (state: FxState, row: Row): FxState =>

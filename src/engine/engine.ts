@@ -6,7 +6,7 @@ import {
   type OpenOutputOptions,
   type StreamOutput,
 } from '../output.js'
-import { AlreadyRunningError, Hub, type Connection } from './hub.js'
+import { AlreadyRunningError, Hub, type Connection, type Level } from './hub.js'
 import { HubMixer, SAMPLE_RATE } from './mixer.js'
 import type { FxState } from './state.js'
 
@@ -38,6 +38,10 @@ export type ToEngine =
   | { type: 'state'; state: FxState }
   | { type: 'tempo'; tempo: number }
   | { type: 'panic' }
+  /**
+  The player turned an app up or down here, or muted it.
+  */
+  | { type: 'level'; strip: string; level: Level }
   | { type: 'close' }
 
 export type FromEngine =
@@ -55,6 +59,10 @@ export type FromEngine =
   | { type: 'snapshot'; snapshot: Snapshot }
   | { type: 'join'; strip: string; app: string }
   | { type: 'leave'; strip: string }
+  /**
+  An app said how loud it is.
+  */
+  | { type: 'level'; strip: string; level: Level }
   | { type: 'player'; output: string; sound: SoundState }
   | { type: 'tempo'; tempo: number; app?: string }
   /**
@@ -122,6 +130,11 @@ export class FxEngine {
   private timer: NodeJS.Timeout | undefined
   private readonly connections = new Map<string, Connection>()
   private readonly sentDelay = new Map<string, number>()
+  /**
+  What the apps said of their levels since the last tick: a fader says so
+  a hundred times a second.
+  */
+  private readonly levels = new Map<string, Level>()
   private state: FxState
   private lastSnapshot: Snapshot | undefined
 
@@ -152,8 +165,12 @@ export class FxEngine {
       onLeave: (connection) => {
         this.connections.delete(connection.strip)
         this.sentDelay.delete(connection.strip)
+        this.levels.delete(connection.strip)
         this.mixer.remove(connection.strip)
         this.post({ type: 'leave', strip: connection.strip })
+      },
+      onLevel: (connection, level) => {
+        this.levels.set(connection.strip, level)
       },
       onRefused: (reason) => {
         this.post({ type: 'problem', text: reason, id: `refused:${reason}` })
@@ -227,6 +244,13 @@ export class FxEngine {
         break
       }
 
+      case 'level': {
+        // Newer than what the app said before it.
+        this.levels.delete(message.strip)
+        this.connections.get(message.strip)?.setLevel(message.level)
+        break
+      }
+
       case 'panic': {
         this.mixer.reset()
         break
@@ -263,6 +287,11 @@ export class FxEngine {
   }
 
   private tick(): void {
+    for (const [strip, level] of this.levels) {
+      this.post({ type: 'level', strip, level })
+    }
+
+    this.levels.clear()
     const strips: StripSnapshot[] = []
     for (const [name, connection] of this.connections) {
       const input = this.mixer.inputs.get(name)

@@ -66,7 +66,7 @@ export const OWN_KEYS = {
   },
   mute: {
     keys: [{ char: 'm' }, { char: 'M' }],
-    label: "Mute an app's sends / bypass a bus",
+    label: 'Mute an app / bypass a bus',
   },
   learn: {
     keys: [{ char: 'l' }, { char: 'L' }],

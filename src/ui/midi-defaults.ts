@@ -93,7 +93,9 @@ export const controlText = (control: Control): string => {
 
 /**
 The setting a knob or fader starts on. The faders go through the Rack's apps
-from the top, two to an app: its send to Space, then to Echo.
+from the top, two to an app: its send to Space, then to Echo. `apps` has only
+those without a volume tFx knows of: the others take a fader for that
+themselves, and one fader shouldn't move both.
 */
 const startsOn = (
   { kind, number = 0 }: MidiControl,
@@ -108,6 +110,12 @@ const startsOn = (
     ? undefined
     : `send.${app}.${number % 2 === 1 ? 'space' : 'echo'}`
 }
+
+/**
+Whether a control is a fader of a device that is known.
+*/
+export const isFader = (control: Control): boolean =>
+  partOf(control)?.kind === 'fader'
 
 /**
 The setting a control moves now: the one it was put on, else the one it starts

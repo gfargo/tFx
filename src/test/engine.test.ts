@@ -156,11 +156,48 @@ test('an app and tFx share its volume, and a mute here silences it', async (t) =
     strip: 'tdrums',
     level: { volume: 0.5 },
   })
+  // A mute from here leaves a volume that was on its way.
+  level.volume = 0.2
+  await delay(5)
+  engine.receive({ type: 'level', strip: 'tdrums', level: { muted: true } })
+  await until(() => heard().length > 2)
+  t.is(heard().at(-1)?.level.volume, 0.2)
   // Without tFx it plays again.
   engine.close()
   await until(() => !level.muted)
   t.false(level.muted)
   sink.close()
+})
+
+test('a fader that moves as an app joins leaves what it said of its mute', async (t) => {
+  const folder = temporaryFolder('tfx-engine-', t)
+  const address = path.join(folder, 'tfx.sock')
+  const events: FromEngine[] = []
+  const engine = new FxEngine(
+    {
+      state: initialState('Dry'),
+      address,
+      prefer: 'none',
+      snapshotsPerSecond: 5,
+    },
+    (event) => {
+      events.push(event)
+    }
+  )
+  await engine.start()
+  const level = new OutputLevel()
+  const sink = new FxSink({ app: 'tdrums', sampleRate: 44_100, address, level })
+  const heard = () => events.filter((event) => event.type === 'level')
+  for (let step = 0; step < 100 && heard().length === 0; step++) {
+    level.volume = 0.5 + step / 1000
+    // eslint-disable-next-line no-await-in-loop
+    await delay(10)
+  }
+
+  t.false(heard()[0]?.level.muted)
+  t.true(heard()[0]!.level.volume! < 1)
+  sink.close()
+  engine.close()
 })
 
 test('the demo band’s parts go down and mute like apps', (t) => {

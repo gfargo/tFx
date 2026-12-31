@@ -89,11 +89,10 @@ type MidiKnobsOptions = {
   */
   readonly appsNow: () => readonly string[]
   /**
-  Those among them that have no volume tFx knows of, for the faders: as
-  drawn, and now.
+  The settings the faders start on (`faderSettings`): as drawn, and now.
   */
-  readonly apps: readonly string[]
-  readonly faderApps: () => readonly string[]
+  readonly faders: readonly string[]
+  readonly fadersNow: () => readonly string[]
 }
 
 /**
@@ -108,9 +107,9 @@ export const useMidiKnobs = ({
   board,
   rackRef,
   setRack,
-  apps,
+  faders,
   appsNow,
-  faderApps,
+  fadersNow,
 }: MidiKnobsOptions) => {
   const [devices, setDevices] = useState(() => midi?.devices ?? [])
   // What the user chose, which is what is saved.
@@ -123,10 +122,13 @@ export const useMidiKnobs = ({
   const gripsRef = useRef(new Map<string, Grip>())
 
   // The knobs on settings: the user's, and those the devices start with.
-  const assigned = knobsNow(own, devices, { apps, listensTo: midi?.listensTo })
+  const assigned = knobsNow(own, devices, {
+    faders,
+    listensTo: midi?.listensTo,
+  })
   const controlOn = (id: string): Control | undefined =>
     knobsNow(ownRef.current, midi?.devices ?? [], {
-      apps: faderApps(),
+      faders: fadersNow(),
       listensTo: midi?.listensTo,
     })[id]
 
@@ -205,7 +207,7 @@ export const useMidiKnobs = ({
   const hearControls = useEffectEvent((moves: Iterable<ControlMove>) => {
     for (const move of moves) {
       const { control } = move
-      const had = settingOf(ownRef.current, control, faderApps())
+      const had = settingOf(ownRef.current, control, fadersNow())
       const id = learningRef.current
       if (id !== undefined) {
         learn(undefined)
@@ -220,7 +222,11 @@ export const useMidiKnobs = ({
           at: move.values.at(-1) ?? 0,
         })
         // A fader is an app's volume, which that app says itself.
-        if (!isFader(control) || appsNow().length === faderApps().length) {
+        if (
+          !isFader(control) ||
+          fadersNow().length > 0 ||
+          appsNow().length === 0
+        ) {
           board.notice(
             `${controlText(control)} isn't on a setting: pick one, press L and move it`,
             { once: 'unassigned' }
@@ -328,7 +334,7 @@ export const useMidiKnobs = ({
       if (control !== undefined) {
         reassign(unassign(ownRef.current, id))
         // One put here from the setting it starts on goes back to it.
-        const back = settingOf(ownRef.current, control, faderApps())
+        const back = settingOf(ownRef.current, control, fadersNow())
         board.notice(
           `${controlText(control)} no longer moves ${settingName(id) ?? id}${back === undefined ? '' : `, and is back on ${settingName(back) ?? back}`}`
         )

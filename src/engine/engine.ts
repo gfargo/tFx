@@ -170,7 +170,10 @@ export class FxEngine {
         this.post({ type: 'leave', strip: connection.strip })
       },
       onLevel: (connection, level) => {
-        this.levels.set(connection.strip, level)
+        this.levels.set(connection.strip, {
+          ...this.levels.get(connection.strip),
+          ...level,
+        })
       },
       onRefused: (reason) => {
         this.post({ type: 'problem', text: reason, id: `refused:${reason}` })
@@ -245,8 +248,17 @@ export class FxEngine {
       }
 
       case 'level': {
-        // Newer than what the app said before it.
-        this.levels.delete(message.strip)
+        // Newer than what the app said of the same before it.
+        const waiting = this.levels.get(message.strip)
+        if (waiting !== undefined) {
+          const { volume, muted } = message.level
+          this.levels.set(message.strip, {
+            ...waiting,
+            ...(volume !== undefined && { volume }),
+            ...(muted !== undefined && { muted }),
+          })
+        }
+
         this.connections.get(message.strip)?.setLevel(message.level)
         break
       }

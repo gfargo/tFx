@@ -102,6 +102,8 @@ On a controller tFx knows, the knobs and faders work right away, by their place 
 | Knobs 5–8      | Echo: return, delay time, feedback and tone                                |
 | Faders 1, 2, … | Each app's volume, one fader to an app. The app hears it, and tFx shows it |
 
+With `tfx --demo` the faders are the volumes of its three parts. When every app here is too old to share its volume, the faders move their sends instead: the first app's to Space, then to Echo, and so on.
+
 On a Launchkey MK3 the screen shows a knob's setting and where it is as you turn it, whichever app of a jam you're playing.
 
 Those are the Launchkey (Mini too), FLkey, Launch Control XL (not the 3), MPK mini MK3 and Plus, MPD218, LPD8 (the first), MiniLab 3, BeatStep (not the Pro), KeyStep, Komplete Kontrol and Roland A-49, with their factory settings. Only a Launchkey MK3 49 has been tried; the rest follow their makers' documents and other programs' scripts.
@@ -125,7 +127,7 @@ MIDI comes from [`@julusian/midi`](https://github.com/Julusian/node-midi), a nat
 
 ## Looks
 
-A look sets Space, Echo and Master and every app's sends in one go. Changing a send or a bus marks the look with a star (`Dub*`) in the LOOK line, and `R` puts the look back. A volume or a mute isn't a change to the look: `R` leaves both, so a mute you set stays until you press `M` again, and a knob already at its end changes nothing. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
+A look sets Space, Echo and Master and every app's sends in one go. Changing a send or a bus marks the look with a star (`Dub*`) in the LOOK line, and `R` puts the look back. A volume or a mute isn't a change to the look: `R` leaves both, so a mute you set stays from look to look, until you press `M` again or tFx or the app quits, and a knob already at its end changes nothing. An app that joins takes the look's sends, and one that leaves and comes back gets its own sends back.
 
 A look key or `R` switches at once, even with your changes on the look you leave. The message line says what it replaced (`Wash replaced your changed Dub; Ctrl+Y brings it back`), and `Ctrl+Y` brings your changed look back.
 

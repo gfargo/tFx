@@ -51,7 +51,7 @@ import {
 } from '../engine/state.js'
 import { FX_KEYS } from '../keys.js'
 import { fixedHelpNotes, helpSections, midiHelpNotes } from './help.js'
-import { controlText } from './midi-defaults.js'
+import { controlText, faderSettings } from './midi-defaults.js'
 import { type Control, type MidiKnobs, settingId } from './midi-knobs.js'
 import { type Controllers, useMidiKnobs } from './use-midi-knobs.js'
 import {
@@ -594,14 +594,9 @@ export default function App({
     board,
     rackRef,
     setRack,
-    apps: joined
-      .map((each) => each.name)
-      .filter((name) => stripOf(rack.state, name).volume === undefined),
+    faders: faderSettings(joined, rack.state),
     appsNow,
-    faderApps: () =>
-      appsNow().filter(
-        (name) => stripOf(rackRef.current.state, name).volume === undefined
-      ),
+    fadersNow: () => faderSettings(joinedRef.current, rackRef.current.state),
   })
 
   // "clip" shows for a moment after the master hits the limiter.

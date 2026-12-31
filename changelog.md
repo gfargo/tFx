@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.13.0](https://github.com/gfargo/tFx/compare/v0.12.1...v0.13.0) (2026-12-31)
+
+
+### 🌟 New Features
+
+* turn an app's volume from its row, and M silences the whole app ([#64](https://github.com/gfargo/tFx/issues/64)) ([cb3d5e1](https://github.com/gfargo/tFx/commit/cb3d5e1895f264eae1d9ac7a481cca89f31cef85))
+
 ## [0.12.1](https://github.com/gfargo/tFx/compare/v0.12.0...v0.12.1) (2026-12-30)
 
 

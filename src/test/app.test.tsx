@@ -187,6 +187,65 @@ test('an app that says its volume can be turned and muted from its row', async (
   app.unmount()
 })
 
+test('S plays one app by itself, a newcomer waits, and it ends with its app', async (t) => {
+  const { link, sent, tell } = fakeEngine()
+  const kept: Array<Record<string, boolean>> = []
+  const app = render(
+    <App
+      initial={initialState('Dub')}
+      engine={link}
+      onState={({ strips }) => {
+        kept.push(
+          Object.fromEntries(
+            Object.entries(strips).map(([name, { muted }]) => [name, muted])
+          )
+        )
+      }}
+    />
+  )
+  const mutes = () =>
+    sent.flatMap((message) =>
+      message.type === 'level' && message.level.muted !== undefined
+        ? `${message.strip} ${message.level.muted}`
+        : []
+    )
+  const join = (strip: string) => {
+    tell({ type: 'join', strip, app: strip })
+    tell({ type: 'level', strip, level: { volume: 0.5, muted: false } })
+  }
+
+  await delay(100)
+  app.stdin.write('s')
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /No apps to solo yet/v)
+  join('tdrums')
+  join('tbass')
+  await delay(100)
+  app.stdin.write('s')
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /pick one with ↑ first/v)
+  for (let press = 0; press < 5; press++) {
+    app.stdin.write('\u{1B}[A')
+  }
+
+  await delay(100)
+  app.stdin.write('s')
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /tdrums .*solo/v)
+  t.regex(plain(app.lastFrame()), /tbass .*muted/v)
+  t.deepEqual(mutes(), ['tbass true'])
+  join('tpiano')
+  await delay(100)
+  t.deepEqual(mutes(), ['tbass true', 'tpiano true'])
+  tell({ type: 'leave', strip: 'tdrums' })
+  await delay(100)
+  t.deepEqual(mutes().slice(2).toSorted(), ['tbass false', 'tpiano false'])
+  t.notRegex(plain(app.lastFrame()), /solo$|muted/mv)
+  // The mutes of a solo are never kept for the next time.
+  t.true(kept.every((each) => Object.values(each).every((muted) => !muted)))
+  app.unmount()
+})
+
 test('the rows follow the faders, and the cursor stays on its app', async (t) => {
   const { link, tell } = fakeEngine()
   const app = render(<App initial={initialState('Dub')} engine={link} />)

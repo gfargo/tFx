@@ -23,6 +23,7 @@ export const helpSections = (): HelpSections => [
       ['← →  [ ]', 'turn the knob down / up'],
       ['Shift+← →  { }', 'turn it further'],
       ['M', 'mute an app / bypass a bus'],
+      ['S', 'solo an app: mute the others, and S again puts them back'],
       ['L', 'learn: move a MIDI knob to put it on the setting'],
     ],
   ],

@@ -3,6 +3,7 @@ import { initialState, isChanged, stripOf, withStrip } from '../engine/state.js'
 import {
   actionFor,
   applyAction,
+  withoutSolo,
   byFader,
   cursorIndex,
   hearLevel,
@@ -191,6 +192,39 @@ test('R keeps muted apps muted', (t) => {
   const muted = applyAction(rackOn(0), rows, { type: 'toggle' })
   const reset = applyAction(muted, rows, { type: 'reset' })
   t.true(stripOf(reset.state, 'drums').muted)
+})
+
+test('S plays one app by itself, and again puts the mutes back', (t) => {
+  const mutes = ({ state }: RackState) =>
+    rows.flatMap((row) =>
+      row.kind === 'strip' && stripOf(state, row.name).muted ? row.name : []
+    )
+  const apps = rows.flatMap((row) => (row.kind === 'strip' ? row.name : []))
+  const [first, second] = apps
+  const before = applyAction(rackOn(1), rows, { type: 'toggle' })
+  t.deepEqual(mutes(before), [second!])
+  const solo = applyAction({ ...before, row: '', rowIndex: 0 }, rows, {
+    type: 'solo',
+  })
+  t.deepEqual(
+    mutes(solo),
+    apps.filter((name) => name !== first)
+  )
+  t.false(solo.state.edited)
+  // What is kept for next time has only the mutes set by hand.
+  t.deepEqual(mutes({ ...solo, state: withoutSolo(solo) }), [second!])
+  const moved = applyAction({ ...solo, row: '', rowIndex: 1 }, rows, {
+    type: 'solo',
+  })
+  t.deepEqual(
+    mutes(moved),
+    apps.filter((name) => name !== second)
+  )
+  const back = applyAction(moved, rows, { type: 'solo' })
+  t.deepEqual(mutes(back), [second!])
+  t.is(back.solo, undefined)
+  // Muting by hand ends it.
+  t.is(applyAction(solo, rows, { type: 'toggle' }).solo, undefined)
 })
 
 test('a knob already at its end isn’t an edit', (t) => {

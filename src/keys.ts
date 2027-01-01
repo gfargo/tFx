@@ -68,6 +68,10 @@ export const OWN_KEYS = {
     keys: [{ char: 'm' }, { char: 'M' }],
     label: 'Mute an app / bypass a bus',
   },
+  solo: {
+    keys: [{ char: 's' }, { char: 'S' }],
+    label: 'Solo an app',
+  },
   learn: {
     keys: [{ char: 'l' }, { char: 'L' }],
     label: 'Learn: put a MIDI knob on the setting',

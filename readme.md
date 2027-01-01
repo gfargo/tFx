@@ -48,7 +48,7 @@ tFx opens on the Rack. The top table has a row for each app sending to it: how l
 
 `↑` `↓` pick a row, `Tab` and `Shift+Tab` pick one of its knobs, and `←` `→` turn it (`Shift` turns it further). `[` `]` and `{` `}` do the same, if you prefer them. For an app, the knobs are its volume and its two sends, right in its row: `Tab` moves the highlight between the LEVEL, SPACE and ECHO percentages. For Space and Echo, they're the return level and then every setting of the effects on the bus, the main ones first, such as the reverb's size and decay or the echo's time and feedback. Master's knobs shape the whole mix. A bus shows four knobs at a time; `Tab` goes on to the next page (`1/2` beside the bus's name) and round to the first again.
 
-**An app's volume is the app's own.** It turns down the sound the app plays, not only its effects, and it's the same volume a controller's fader moves: turn either and both show it. The rows are in the order of the apps' faders, so the top one is the first fader from the left. `M` silences the whole app, which says `muted in tFx` in its header until you press `M` again or quit tFx. When tFx quits, an app it turned all the way down goes back to the volume it had. Update the app along with tFx for this. An older one shows no percentage under LEVEL, and `M` then mutes only its sends, so you still hear it dry.
+**An app's volume is the app's own.** It turns down the sound the app plays, not only its effects, and it's the same volume a controller's fader moves: turn either and both show it. The rows are in the order of the apps' faders, so the top one is the first fader from the left. `M` silences the whole app, which says `muted in tFx` in its header until you press `M` again or quit tFx. `S` plays one app by itself: the others are muted, `S` on another app moves the solo there, and `S` again puts every mute back as it was. When tFx quits, an app it turned all the way down goes back to the volume it had. Update the app along with tFx for this. An older one shows no percentage under LEVEL, and `M` then mutes only its sends, so you still hear it dry.
 
 The cursor stays on its row as apps join and leave, so `←` `→` never turn another app's send by surprise. The Master row says `clip` for a moment when the mix hits the limiter.
 
@@ -63,6 +63,7 @@ The LAG column is empty while the effects play right on the dry sound, and says 
 | `←` `→` or `[` `]`             | Turn the knob down / up                                           |
 | `Shift+←` `Shift+→` or `{` `}` | Turn it further                                                   |
 | `M`                            | Mute an app / bypass a bus                                        |
+| `S`                            | Solo an app: the others go quiet until you press it again         |
 | `L`                            | Learn: put a MIDI knob on the setting ([MIDI knobs](#midi-knobs)) |
 | `,` `.`                        | Previous / next look                                              |
 | `1`–`7`                        | Jump to a look                                                    |
@@ -241,7 +242,7 @@ The actions are `bringBack` (`Ctrl+Y`), `tempoDown` and `tempoUp` (`-` `=`), `ta
 Some keys can't be taken:
 
 - `quit` and `suspend` always stay on `Ctrl+C` and `Ctrl+Z`, and no other action can have those.
-- tFx's own keys stay where they are: `↑` `↓`, `Tab` and `Shift+Tab`, `←` `→` with or without `Shift`, `[` `]` `{` `}`, `,` `.`, `1`–`7`, `R`, `M` and `L`. Keys tFx doesn't use, such as `<` `>`, `8`, `9`, `Shift+1` or `Space`, are free.
+- tFx's own keys stay where they are: `↑` `↓`, `Tab` and `Shift+Tab`, `←` `→` with or without `Shift`, `[` `]` `{` `}`, `,` `.`, `1`–`7`, `R`, `M`, `S` and `L`. Keys tFx doesn't use, such as `<` `>`, `8`, `9`, `Shift+1` or `Space`, are free.
 - tFx has no `record`, `playStop`, `click` or the other actions for playing and recording.
 - Function keys, Home, End and Insert can't be used, and `PgUp` `PgDn` turn the help's pages.
 

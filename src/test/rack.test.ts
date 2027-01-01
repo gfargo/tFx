@@ -3,6 +3,7 @@ import { initialState, isChanged, stripOf, withStrip } from '../engine/state.js'
 import {
   actionFor,
   applyAction,
+  byFader,
   cursorIndex,
   hearLevel,
   knobPage,
@@ -29,6 +30,19 @@ test('the rack lists apps, then the buses', (t) => {
   t.deepEqual(
     rows.map((row) => (row.kind === 'strip' ? row.name : row.bus)),
     ['drums', 'bass', 'space', 'echo', 'master']
+  )
+})
+
+test('the apps are in the order of their faders, those without one last', (t) => {
+  const apps = [
+    { name: 'guide' },
+    { name: 'piano', fader: 2 },
+    { name: 'late', fader: 0 },
+    { name: 'drums', fader: 1 },
+  ]
+  t.deepEqual(
+    byFader(apps).map(({ name }) => name),
+    ['drums', 'piano', 'guide', 'late']
   )
 })
 

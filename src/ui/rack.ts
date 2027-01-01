@@ -141,6 +141,22 @@ export const turn = (
 }
 
 /**
+The apps in the order of their faders on a controller, so that the rows from
+the top are the faders from the left. Those without one come last, in the order
+they joined.
+*/
+export const byFader = <T extends { readonly fader?: number }>(
+  apps: readonly T[]
+): T[] => {
+  const place = ({ fader }: T): number =>
+    fader === undefined || fader === 0 ? Infinity : fader
+  return apps.toSorted((a, b) => {
+    const [first, second] = [place(a), place(b)]
+    return first === second ? 0 : first - second
+  })
+}
+
+/**
 What an app said, without a volume from before it took the last one sent to
 it: what it has after that is on its way. An app from before volumes were
 numbered is always believed.
@@ -149,12 +165,14 @@ export const withoutOldVolume = (
   level: Level,
   sent: number | undefined
 ): Level => {
-  const { muted, heard } = level
-  if (sent === undefined || heard === undefined || heard >= sent) {
-    return level
-  }
-
-  return muted === undefined ? {} : { muted }
+  const { volume, ...rest } = level
+  const { heard } = rest
+  return volume === undefined ||
+    sent === undefined ||
+    heard === undefined ||
+    heard >= sent
+    ? level
+    : rest
 }
 
 /**

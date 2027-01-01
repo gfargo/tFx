@@ -75,6 +75,7 @@ import {
   levelChange,
   settleCursor,
   startRack,
+  byFader,
   withoutOldVolume,
 } from './rack.js'
 import { COLORS, levelBar, meterBar, percent } from './theme.js'
@@ -248,23 +249,31 @@ export const rackLayout = ({
   // looks, footer.
   let room = height - (11 + extraLines)
   const wanted = apps === 0 ? 2 : apps
-  // One app row at least, then the bus's knobs and the description, then
-  // as many more app rows as there's room for.
+  // One app row at least and one of the bus's knobs, then a row for each app:
+  // turning them down matters most. What is left goes to more knobs, then to
+  // the description.
   let appLines = 1
   room -= appLines
   // A bus's knobs: a blank, its title and a page of knobs.
   let panelKnobs = 0
   if (busKnobs > 0 && room >= 3) {
-    panelKnobs = Math.min(busKnobs, KNOBS_PER_PAGE, room - 2)
-    room -= panelKnobs + 2
+    panelKnobs = 1
+    room -= 3
+  }
+
+  const moreApps = Math.max(0, Math.min(wanted - appLines, room))
+  appLines += moreApps
+  room -= moreApps
+  if (panelKnobs > 0) {
+    const moreKnobs = Math.min(
+      Math.min(busKnobs, KNOBS_PER_PAGE) - panelKnobs,
+      Math.max(0, room)
+    )
+    panelKnobs += moreKnobs
+    room -= moreKnobs
   }
 
   const description = room >= 1
-  if (description) {
-    room -= 1
-  }
-
-  appLines += Math.max(0, Math.min(wanted - appLines, room))
   if (apps === 0) {
     return {
       firstApp: 0,
@@ -379,7 +388,7 @@ export default function App({
   midiKnobs: learned,
   onMidiKnobs,
 }: AppProps) {
-  type Joined = { name: string; app: string }
+  type Joined = { name: string; app: string; fader?: number }
   const { exit, suspendTerminal } = useApp()
   const { columns, rows: windowRows } = useWindowSize()
   const board = useMemo(() => messages ?? new MessageBoard(), [messages])
@@ -544,6 +553,17 @@ export default function App({
           }
 
           case 'level': {
+            const { fader } = event.level
+            if (fader !== undefined) {
+              setJoined((list) =>
+                byFader(
+                  list.map((each) =>
+                    each.name === event.strip ? { ...each, fader } : each
+                  )
+                )
+              )
+            }
+
             setRack(
               (current) =>
                 hearLevel(

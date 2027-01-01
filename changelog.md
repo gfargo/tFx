@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.14.0](https://github.com/gfargo/tFx/compare/v0.13.0...v0.14.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* keep levels in step with the apps' faders ([#66](https://github.com/gfargo/tFx/issues/66)) ([c5ebc72](https://github.com/gfargo/tFx/commit/c5ebc72f1b36dcb09936761c284a22a32d580a66))
+
 ## [0.13.0](https://github.com/gfargo/tFx/compare/v0.12.1...v0.13.0) (2026-12-31)
 
 

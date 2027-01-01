@@ -72,6 +72,9 @@ import {
   rowKnobs,
   type Knob,
   hearLevel,
+  endSolo,
+  quietForSolo,
+  withoutSolo,
   levelChange,
   settleCursor,
   startRack,
@@ -564,6 +567,8 @@ export default function App({
               )
             }
 
+            const isNew =
+              stripOf(rackRef.current.state, event.strip).volume === undefined
             setRack(
               (current) =>
                 hearLevel(
@@ -577,6 +582,10 @@ export default function App({
                 ),
               'app'
             )
+            if (isNew) {
+              setRack((current) => quietForSolo(current, event.strip))
+            }
+
             break
           }
 
@@ -585,7 +594,9 @@ export default function App({
               list.filter((each) => each.name !== event.strip)
             )
             // The cursor moves on only if its own app left.
-            setRack((current) => current)
+            setRack((current) =>
+              current.solo?.name === event.strip ? endSolo(current) : current
+            )
             break
           }
 
@@ -690,8 +701,8 @@ export default function App({
       return
     }
 
-    onState?.(rack.state)
-  }, [engine, onState, rack.state])
+    onState?.(withoutSolo({ state: rack.state, solo: rack.solo }))
+  }, [engine, onState, rack.state, rack.solo])
 
   const { width, height } = windowSize(columns, windowRows)
   const tooSmall = isTooSmall({ columns, rows: windowRows }, MINIMUM)
@@ -839,6 +850,21 @@ export default function App({
         return
       }
 
+      case 'solo': {
+        const rows = rowsNow()
+        if (rows[cursorIndex(rackRef.current, rows)]?.kind === 'bus') {
+          board.notice(
+            appsNow().length === 0
+              ? 'No apps to solo yet'
+              : 'Solo is for the apps: pick one with ↑ first'
+          )
+          return
+        }
+
+        setRack((current) => applyAction(current, rows, action))
+        return
+      }
+
       case 'row':
       case 'knob':
       case 'turn':
@@ -948,6 +974,7 @@ export default function App({
             key={rowKey(each)}
             name={each.name}
             state={rack.state}
+            isSolo={rack.solo?.name === each.name}
             picked={
               selected !== undefined && rowKey(selected) === rowKey(each)
                 ? selectedKnobs[knob]
@@ -1139,6 +1166,10 @@ type StripRowProps = {
   readonly name: string
   readonly state: FxState
   /**
+  Whether it plays by itself.
+  */
+  readonly isSolo: boolean
+  /**
   The knob Tab has picked, when the cursor is on this row.
   */
   readonly picked: Knob | undefined
@@ -1169,6 +1200,7 @@ export const hiddenText = (hidden: number, room: number): string => {
 function StripRow({
   name,
   state,
+  isSolo,
   picked,
   peak,
   delayMs,
@@ -1220,6 +1252,8 @@ function StripRow({
       {send('sendB')}
       {off ? (
         <Text dimColor>muted</Text>
+      ) : isSolo ? (
+        <Text color={COLORS.brand}>solo</Text>
       ) : (
         <Text dimColor>{lagText(delayMs)}</Text>
       )}
@@ -1420,6 +1454,7 @@ const footerParts = (
   ['←→', 'turn', 6],
   [', .', 'look', 1],
   ['M', 'mute', 3],
+  ['S', 'solo', 2.5],
   ...(midi ? [['L', 'learn', 0] as const] : []),
   [keyLabel('silence'), 'silence', 2],
   [keyLabel('quit'), 'quit', 7],

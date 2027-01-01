@@ -257,6 +257,7 @@ export type Action =
   | { type: 'look'; step: number }
   | { type: 'lookAt'; index: number }
   | { type: 'toggle' }
+  | { type: 'solo' }
   | { type: 'reset' }
   | { type: 'learn' }
   | { type: 'tempo'; step: number }
@@ -438,6 +439,11 @@ const pressAction = (input: string, key: Key): Action | undefined => {
       return { type: 'toggle' }
     }
 
+    case 's':
+    case 'S': {
+      return { type: 'solo' }
+    }
+
     // Shift+R and Caps Lock give R, which the help and readme show.
     case 'r':
     case 'R': {
@@ -466,6 +472,10 @@ export type RackState = {
   row: string
   rowIndex: number
   knob: number
+  /**
+  The app playing by itself, and which were muted before it did.
+  */
+  solo?: { readonly name: string; readonly muted: ReadonlySet<string> }
 }
 
 export const startRack = (state: FxState, rows: readonly Row[]): RackState => ({
@@ -483,6 +493,76 @@ export const cursorIndex = (rack: RackState, rows: readonly Row[]): number => {
   return found === -1
     ? Math.max(0, Math.min(rack.rowIndex, rows.length - 1))
     : found
+}
+
+const withMutes = (
+  state: FxState,
+  apps: readonly string[],
+  isMuted: (name: string) => boolean
+): FxState => {
+  let next = state
+  for (const name of apps) {
+    next = withStrip(next, name, { muted: isMuted(name) })
+  }
+
+  return next
+}
+
+/**
+The sound as it is without the solo: what is kept for the next time.
+*/
+export const withoutSolo = ({
+  state,
+  solo,
+}: Pick<RackState, 'state' | 'solo'>): FxState =>
+  solo === undefined
+    ? state
+    : withMutes(state, Object.keys(state.strips), (name) =>
+        solo.muted.has(name)
+      )
+
+/**
+The Rack with the solo over, and the mutes as they were before it.
+*/
+export const endSolo = (rack: RackState): RackState => {
+  const { solo: _solo, ...rest } = rack
+  return { ...rest, state: withoutSolo(rack) }
+}
+
+/**
+An app that joined while another plays by itself is quiet too, until the solo
+ends.
+*/
+export const quietForSolo = (rack: RackState, name: string): RackState =>
+  rack.solo === undefined || rack.solo.name === name
+    ? rack
+    : { ...rack, state: withStrip(rack.state, name, { muted: true }) }
+
+/**
+S on an app: every other one goes quiet. On the one playing by itself, the
+mutes go back to what they were, and on another the solo moves there.
+*/
+const soloRow = (
+  rack: RackState,
+  rows: readonly Row[],
+  name: string
+): RackState => {
+  const apps = rows.flatMap((row) => (row.kind === 'strip' ? row.name : []))
+  const { solo } = rack
+  if (solo?.name === name) {
+    return endSolo(rack)
+  }
+
+  return {
+    ...rack,
+    solo: {
+      name,
+      muted:
+        solo?.muted ??
+        new Set(apps.filter((each) => stripOf(rack.state, each).muted)),
+    },
+    state: withMutes(rack.state, apps, (each) => each !== name),
+  }
 }
 
 /**
@@ -568,7 +648,24 @@ export const applyAction = (
     }
 
     case 'toggle': {
-      return current ? { ...rack, state: toggleRow(rack.state, current) } : rack
+      if (current === undefined) {
+        return rack
+      }
+
+      const state = toggleRow(rack.state, current)
+      if (current.kind === 'bus') {
+        return { ...rack, state }
+      }
+
+      // A mute set by hand ends the solo, with the mutes as they are now.
+      const { solo: _solo, ...rest } = rack
+      return { ...rest, state }
+    }
+
+    case 'solo': {
+      return current?.kind === 'strip'
+        ? soloRow(rack, rows, current.name)
+        : rack
     }
 
     case 'reset': {

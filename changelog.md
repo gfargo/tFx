@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.16.0](https://github.com/gfargo/tFx/compare/v0.15.0...v0.16.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* solo an app with S ([#70](https://github.com/gfargo/tFx/issues/70)) ([dbb24df](https://github.com/gfargo/tFx/commit/dbb24df32e1c86c1e5e14dd8695e74c63cad6dcf))
+
 ## [0.15.0](https://github.com/gfargo/tFx/compare/v0.14.0...v0.15.0) (2027-01-01)
 
 

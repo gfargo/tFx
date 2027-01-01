@@ -75,6 +75,7 @@ import {
   levelChange,
   settleCursor,
   startRack,
+  withoutOldVolume,
 } from './rack.js'
 import { COLORS, levelBar, meterBar, percent } from './theme.js'
 
@@ -404,6 +405,8 @@ export default function App({
   // The Rack as of the last key, so keys that arrive together each see
   // the one before.
   const rackRef = useRef(rack)
+  // How many volumes each app was sent, to tell what it said before the last.
+  const volumesSentRef = useRef(new Map<string, number>())
   const setRack = useCallback(
     (
       change: (current: RackState) => RackState,
@@ -418,9 +421,21 @@ export default function App({
       rackRef.current = next
       for (const strip of from === 'here' ? appsNow() : []) {
         const level = levelChange(state, next.state, strip)
-        if (level !== undefined) {
-          engine.send({ type: 'level', strip, level })
+        if (level === undefined) {
+          continue
         }
+
+        const sent = volumesSentRef.current
+        const id = (sent.get(strip) ?? 0) + 1
+        if (level.volume !== undefined) {
+          sent.set(strip, id)
+        }
+
+        engine.send({
+          type: 'level',
+          strip,
+          level: level.volume === undefined ? level : { ...level, id },
+        })
       }
 
       setRackShown(next)
@@ -513,6 +528,7 @@ export default function App({
               ...list.filter((each) => each.name !== event.strip),
               { name: event.strip, app: event.app },
             ])
+            volumesSentRef.current.delete(event.strip)
             // One that was here before may be of a version that says nothing.
             setRack(
               (current) => ({
@@ -530,7 +546,15 @@ export default function App({
           case 'level': {
             setRack(
               (current) =>
-                hearLevel(current, rowsNow(), event.strip, event.level),
+                hearLevel(
+                  current,
+                  rowsNow(),
+                  event.strip,
+                  withoutOldVolume(
+                    event.level,
+                    volumesSentRef.current.get(event.strip)
+                  )
+                ),
               'app'
             )
             break

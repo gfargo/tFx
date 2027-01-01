@@ -166,9 +166,19 @@ test('an app that says its volume can be turned and muted from its row', async (
   // Neither is a change to the look.
   t.notRegex(frame, /Dub\*/v)
   t.deepEqual(levels(), [
-    { type: 'level', strip: 'tdrums', level: { volume: 0.62 } },
+    { type: 'level', strip: 'tdrums', level: { volume: 0.62, id: 1 } },
     { type: 'level', strip: 'tdrums', level: { muted: true } },
   ])
+  // Its fader moved before it heard that: the answer to it is on its way.
+  tell({ type: 'level', strip: 'tdrums', level: { volume: 0.9, heard: 0 } })
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /tdrums .*62%/v)
+  tell({ type: 'level', strip: 'tdrums', level: { volume: 0.62, heard: 1 } })
+  tell({ type: 'level', strip: 'tdrums', level: { volume: 0.7, heard: 1 } })
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /tdrums .*70%/v)
+  tell({ type: 'level', strip: 'tdrums', level: { volume: 0.62 } })
+  await delay(100)
   // Another look keeps both, and tells the app nothing.
   app.stdin.write('.')
   await delay(100)

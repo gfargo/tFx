@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.15.0](https://github.com/gfargo/tFx/compare/v0.14.0...v0.15.0) (2027-01-01)
+
+
+### 🌟 New Features
+
+* list the apps in the order of their faders ([#68](https://github.com/gfargo/tFx/issues/68)) ([bef2555](https://github.com/gfargo/tFx/commit/bef255506c2d269a143a8e6bc2060865dc31b202))
+
 ## [0.14.0](https://github.com/gfargo/tFx/compare/v0.13.0...v0.14.0) (2027-01-01)
 
 

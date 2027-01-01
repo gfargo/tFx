@@ -187,6 +187,28 @@ test('an app that says its volume can be turned and muted from its row', async (
   app.unmount()
 })
 
+test('the rows follow the faders, and the cursor stays on its app', async (t) => {
+  const { link, tell } = fakeEngine()
+  const app = render(<App initial={initialState('Dub')} engine={link} />)
+  await delay(100)
+  for (const strip of ['tpiano', 'tdrums']) {
+    tell({ type: 'join', strip, app: strip })
+  }
+
+  await delay(100)
+  for (let press = 0; press < 5; press++) {
+    app.stdin.write('\u{1B}[A')
+  }
+
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /▸ tpiano[\s\S]*tdrums/v)
+  tell({ type: 'level', strip: 'tpiano', level: { volume: 1, fader: 2 } })
+  tell({ type: 'level', strip: 'tdrums', level: { volume: 1, fader: 1 } })
+  await delay(100)
+  t.regex(plain(app.lastFrame()), /tdrums[\s\S]*▸ tpiano/v)
+  app.unmount()
+})
+
 test('the cursor stays on its app as another leaves', async (t) => {
   const { link, tell } = fakeEngine()
   const saved: FxState[] = []
@@ -348,7 +370,7 @@ for (const [columns, rows] of [
       screen.frame()
     )
     t.regex(screen.frame(), /Echo bus/v)
-    t.regex(screen.frame(), columns === 56 ? /LAG \+15/v : /\+\d+ more/v)
+    t.regex(screen.frame(), columns === 56 ? /LAG \+14/v : /\+\d+ more/v)
     t.regex(lines.at(-1)!, /\? help/v)
     // Back up to the first app: still fits, and that app shows.
     await screen.press(...Array.from({ length: 20 }, () => '\u{1B}[A'))
@@ -384,6 +406,18 @@ test('the rows are shared out so nothing runs off the screen', (t) => {
       }
     }
   }
+})
+
+test('every app of a small jam has its row before more knobs show', (t) => {
+  t.like(rackLayout({ height: 18, apps: 3, cursorApp: -1, busKnobs: 9 }), {
+    appRows: 3,
+    panelKnobs: 2,
+  })
+  t.like(rackLayout({ height: 24, apps: 3, cursorApp: -1, busKnobs: 9 }), {
+    appRows: 3,
+    panelKnobs: 4,
+    description: true,
+  })
 })
 
 test('a window too small says so, and the keys behind it rest', async (t) => {

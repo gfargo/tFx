@@ -234,6 +234,12 @@ test('S plays one app by itself, a newcomer waits, and it ends with its app', as
   t.regex(plain(app.lastFrame()), /tdrums .*solo/v)
   t.regex(plain(app.lastFrame()), /tbass .*muted/v)
   t.deepEqual(mutes(), ['tbass true'])
+  // Moving the cursor sends nothing and keeps nothing.
+  const [messages, states] = [sent.length, kept.length]
+  app.stdin.write('\u{1B}[B')
+  app.stdin.write('\u{1B}[A')
+  await delay(100)
+  t.deepEqual([sent.length, kept.length], [messages, states])
   join('tpiano')
   await delay(100)
   t.deepEqual(mutes(), ['tbass true', 'tpiano true'])

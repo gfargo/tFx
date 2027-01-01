@@ -701,8 +701,8 @@ export default function App({
       return
     }
 
-    onState?.(withoutSolo(rack))
-  }, [engine, onState, rack])
+    onState?.(withoutSolo({ state: rack.state, solo: rack.solo }))
+  }, [engine, onState, rack.state, rack.solo])
 
   const { width, height } = windowSize(columns, windowRows)
   const tooSmall = isTooSmall({ columns, rows: windowRows }, MINIMUM)
@@ -1166,9 +1166,12 @@ type StripRowProps = {
   readonly name: string
   readonly state: FxState
   /**
-  The knob Tab has picked, when the cursor is on this row.
+  Whether it plays by itself.
   */
   readonly isSolo: boolean
+  /**
+  The knob Tab has picked, when the cursor is on this row.
+  */
   readonly picked: Knob | undefined
   readonly peak: number
   readonly delayMs: number | undefined

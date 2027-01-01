@@ -511,7 +511,10 @@ const withMutes = (
 /**
 The sound as it is without the solo: what is kept for the next time.
 */
-export const withoutSolo = ({ state, solo }: RackState): FxState =>
+export const withoutSolo = ({
+  state,
+  solo,
+}: Pick<RackState, 'state' | 'solo'>): FxState =>
   solo === undefined
     ? state
     : withMutes(state, Object.keys(state.strips), (name) =>

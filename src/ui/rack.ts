@@ -141,6 +141,23 @@ export const turn = (
 }
 
 /**
+What an app said, without a volume from before it took the last one sent to
+it: what it has after that is on its way. An app from before volumes were
+numbered is always believed.
+*/
+export const withoutOldVolume = (
+  level: Level,
+  sent: number | undefined
+): Level => {
+  const { muted, heard } = level
+  if (sent === undefined || heard === undefined || heard >= sent) {
+    return level
+  }
+
+  return muted === undefined ? {} : { muted }
+}
+
+/**
 What an app said of its own level. Its Volume comes first in its row, so the
 cursor stays on the knob it was on as that appears.
 */

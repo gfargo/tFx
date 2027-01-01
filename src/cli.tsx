@@ -25,6 +25,7 @@ import { endProcess, runUntilExit } from '@gfargo/tsoundkit/terminal'
 import { applyTheme } from '@gfargo/tsoundkit/theme'
 import { remindOfUpdate } from '@gfargo/tsoundkit/updates'
 import { checkTerminal, readFlags } from '@gfargo/tsoundkit/cli'
+import { MAX_SYNC_TEMPO, MIN_SYNC_TEMPO } from '@gfargo/tsoundkit/sync'
 import meow from 'meow'
 import React from 'react'
 import { runDemo } from './demo.js'
@@ -153,8 +154,14 @@ if (midiProblem !== undefined) {
   fail(`--midi ${midiProblem}`)
 }
 
-if (cli.flags.tempo !== undefined && !Number.isFinite(cli.flags.tempo)) {
-  fail('--tempo must be a number of beats per minute')
+const askedTempo = cli.flags.tempo
+if (
+  askedTempo !== undefined &&
+  !(askedTempo >= MIN_SYNC_TEMPO && askedTempo <= MAX_SYNC_TEMPO)
+) {
+  fail(
+    `--tempo must be a number of beats per minute from ${MIN_SYNC_TEMPO} to ${MAX_SYNC_TEMPO}`
+  )
 }
 
 const look = cli.flags.look === undefined ? undefined : findLook(cli.flags.look)
